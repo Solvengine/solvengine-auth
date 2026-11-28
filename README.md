@@ -1,0 +1,129 @@
+# solvengine-auth — Auth-Modul für FastAPI-Apps der Plattform
+
+Login und Nutzerverwaltung für jede App mit eigener Nutzerverwaltung — einmal gepflegt, in jeder
+App identisch. Nutzerdaten liegen **immer in der Datenbank des Kunden** (`DATABASE_URL`), es gibt
+keinen zentralen Login-Server (Begründung: `docs/architektur-review.md`). Spezifikation:
+`templates/app-repo-template/README.md`, Abschnitt „Auth-Modul“.
+
+## Einbau in zehn Zeilen
+
+```python
+from fastapi import Depends, FastAPI
+from solvengine_auth import User, current_user, setup_auth
+
+app = FastAPI()
+setup_auth(app)                      # liest die ENV, bindet /login, /logout, /auth/*, /admin
+
+@app.get("/")
+def home(user: User = Depends(current_user())):           # Browser → /login, API → 401
+    return {"email": user.email, "role": user.role}
+
+@app.get("/api/admin-only")
+def admin_only(user: User = Depends(current_user(role="admin"))):   # sonst 403
+    return {"ok": True}
+```
+
+```bash
+uv add "solvengine-auth @ git+https://github.com/Solvengine/solvengine-auth@v0.1.0"
+```
+
+Eigene Formulare der App brauchen das CSRF-Token (`solvengine_auth.csrf_token(request)`, Feldname
+`csrf`). Beim ersten Start legt `AUTH_BOOTSTRAP_ADMIN` den ersten Admin an; alle weiteren Nutzer
+verwaltet der Kunde unter `/admin`.
+
+## Modi (`AUTH_MODE`)
+
+| Modus | Anmeldung | Wer darf hinein |
+|---|---|---|
+| `local` | E-Mail + Passwort (argon2id, Regeln nach NIST 800-63B); Passwort setzt der Nutzer über einen Link, den der Admin schickt | nur vom Admin angelegte Nutzer |
+| `magic` | E-Mail-Link ohne Passwort (15 Min, einmalig, an das anfragende Gerät gebunden; anderes Gerät: 6-stelliger Code) | nur vom Admin angelegte, freigeschaltete Nutzer; unbekannte Adressen sehen dieselbe neutrale Seite |
+| `oidc` | „Mit Google / Microsoft anmelden“ (Plattform-Registrierung, `OIDC_PROVIDERS`) oder Firmenkonto des Kunden (`OIDC_ISSUER`); bei Plattform-Registrierung bleibt der E-Mail-Link als zweiter Weg aktiv | `OIDC_ALLOWED_DOMAIN` sofort, alle anderen „warten auf Freischaltung“ durch den Admin |
+| `mixed` | OIDC + E-Mail-Link bzw. Passwort (`MIXED_LOCAL_MODE`) auf einer Seite — **Standard für gemischte Zielgruppen** | wie oben |
+| `cloudflare` | Cloudflare Access vor der App; das Modul prüft das signierte Access-Token (nie den Klartext-Header) | wer Access hereinlässt — Sperren und Rollen trotzdem über `/admin` |
+
+Wechsel zwischen den Modi ist eine `.env`-Änderung, kein Code.
+
+## ENV
+
+| Variable | Pflicht | Bedeutung |
+|---|---|---|
+| `AUTH_MODE` | nein (`local`) | `local` · `magic` · `oidc` · `mixed` · `cloudflare` |
+| `SESSION_SECRET` | ja | ≥ 32 Zeichen (`openssl rand -hex 32`); signiert CSRF-Token, OIDC-Flow-Cookie, Rate-Limit-Schlüssel |
+| `APP_BASE_URL` | ja | öffentliche https-Adresse der App; Basis für Links in Mails und OIDC-Redirect-URI |
+| `DATABASE_URL` | ja (Prod) | Plattform-Postgres des Kunden; Tabellen `auth_*` werden idempotent angelegt |
+| `AUTH_SQLITE_PATH` | nur lokal | SQLite statt Postgres (Entwicklung, Tests) |
+| `AUTH_APP_NAME` | nein | Name in Seiten und Mails |
+| `AUTH_BOOTSTRAP_ADMIN` | empfohlen | E-Mail des ersten Admins (wirkt nur, solange kein aktiver Admin existiert) |
+| `SMTP_URL`, `MAIL_FROM` | bei `local`/`magic`/`mixed` | Plattform-Dienst Transaktionsmail (`scripts/mail-ctl.sh`): `smtp://user:pw@host:587` (STARTTLS) oder `smtps://…:465`; Absender `Kunde <noreply@mail.solvengine.ai>` |
+| `MAGIC_LINK_TTL_MIN` | nein (15) | Gültigkeit des Login-Links, 1–60 |
+| `MIXED_LOCAL_MODE` | nein (`magic`) | lokaler Weg bei `mixed` und bei `oidc` mit Plattform-Registrierung: `magic` oder `local` |
+| `OIDC_PROVIDERS` | Variante b | `google,microsoft` — Plattform-Apps (`scripts/auth-ctl.sh add-host` schreibt alles) |
+| `OIDC_GOOGLE_CLIENT_ID/_SECRET`, `OIDC_MICROSOFT_CLIENT_ID/_SECRET` | je Anbieter | Werte der Plattform-Apps (1Password) |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Variante a | IdP des Kunden (Entra ID, Google Workspace); Discovery über `.well-known/openid-configuration` |
+| `OIDC_ALLOWED_DOMAIN` | nein | Domains (Komma), deren verifizierte Nutzer sofort aktiv sind |
+| `OIDC_BUTTON_LABEL` | nein | Beschriftung für den Kunden-Tenant |
+| `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | bei `cloudflare` | Team-Domain (`team.cloudflareaccess.com`) und Application-AUD |
+| `AUTH_CLIENT_IP_HEADER` | Plattform: `Cf-Connecting-Ip` | Header mit der echten Client-IP für die Rate-Limits (setzt Caddy hinter dem Tunnel); leer = Peer-IP. Nie einen Header eintragen, den Fremde setzen können |
+| `AUTH_AUDIT_RETENTION_DAYS` | nein (365) | Aufbewahrung des Audit-Logs |
+| `AUTH_COOKIE_SECURE` | nur lokal `0` | ohne https (Entwicklung) |
+
+## Abläufe
+
+**magic** — `GET /login` → Nutzer gibt E-Mail ein → `POST /login` (CSRF) → immer die Seite „Prüfe dein
+Postfach“; nur für aktive Nutzer geht eine Mail mit `APP_BASE_URL/auth/magic#t=<token>` (Token im
+Fragment: nie im Zugriffslog, nie im Referer). Klick → Seite mit Button → `POST /auth/magic` löst
+das Token ein (atomar, einmalig) → Sitzung. Anderes Gerät: Seite zeigt einen Code, den der Nutzer am
+anfragenden Gerät unter „Prüfe dein Postfach“ eingibt (`POST /auth/magic/code`, 5 Versuche).
+
+**local** — `POST /login` mit E-Mail + Passwort; Fehlermeldung für falsches Passwort und unbekannte
+Adresse gleich, Rechenzeit ebenso. Passwort setzen/zurücksetzen nur über einen Link vom Admin
+(`/auth/reset#t=…`, 60 Min), danach enden alle anderen Sitzungen des Nutzers.
+
+**oidc / mixed** — `GET /auth/login/<anbieter>` → Weiterleitung zum Anbieter (Code-Flow, PKCE S256,
+`state` und `nonce` im signierten Flow-Cookie, Redirect-URI fest aus `APP_BASE_URL`) →
+`GET /auth/callback/<anbieter>` → Token-Tausch, ID-Token-Prüfung (RS256, JWKS, `iss`, `aud`, `exp`,
+`nonce`) → Konto: bekannt über (Issuer, `sub`); sonst Verknüpfung mit vorhandenem Konto **nur bei
+verifizierter E-Mail** (Google `email_verified`; Microsoft privates Konto oder `xms_edov`;
+Kunden-Tenant `email_verified` oder eigene Domain); sonst neues Konto „wartet auf Freischaltung“
+(verfällt nach 30 Tagen). Rolle kommt nie aus Claims. Anbieter gestört → Fehlerseite mit
+E-Mail-Formular.
+
+**cloudflare** — jede Anfrage trägt `Cf-Access-Jwt-Assertion` (oder Cookie `CF_Authorization`); das
+Modul prüft Signatur (JWKS der Team-Domain), `iss`, `aud`, `exp` und legt unbekannte Nutzer an.
+`/login` leitet weiter, `/logout` führt zu `/cdn-cgi/access/logout`.
+
+## Sitzungen und Sicherheit
+
+- Sitzung serverseitig (`auth_sessions`, nur Hash der Cookie-ID), Cookie `__Host-auth`
+  httpOnly/Secure/SameSite=Lax; Leerlauf 14 Tage, höchstens 30 Tage, Admins 12 h Leerlauf.
+  Rolle und Status liest jede Anfrage aus der DB: Sperren und Rollenwechsel wirken sofort.
+- Rate-Limits je Adresse und IP (15 Min): Link 5/20, Passwort 10/30, Code 20; neue OIDC-Konten 10/h
+  je IP. Gespeichert wird nur ein HMAC, nie Adresse oder IP.
+- CSRF-Token auf jedem Formular, auch beim Einlösen von Login- und Reset-Links (kein Login-CSRF über
+  fremde Einladungslinks); strenge CSP mit Nonce; `next` nur relative Pfade.
+- Kontenverknüpfung über OIDC nie auf Admin-Konten und bei Microsoft/Entra nur mit privatem Konto oder
+  `xms_edov`, auch beim Kunden-Tenant (der `email`-Claim ist dort vom Tenant-Admin beschreibbar).
+- Audit-Log in der Kunden-DB (`auth_audit_log`): wer hat wann welchen Nutzer angelegt, gesperrt,
+  Rolle geändert, Links gesendet/widerrufen, Logins, Mail-Fehler. Betriebslog (stdout) nur
+  Ereignisse und IDs — nie Adressen, Tokens oder Links.
+- Datensparsamkeit: Löschen eines Nutzers entfernt Konto, Sitzungen und Links; das Audit-Log behält
+  nur die Nummer. Wartende OIDC-Konten verfallen nach 30 Tagen.
+
+## /admin (Pflicht-Feature, Selbstverwaltung durch den Kunden)
+
+Nutzer anlegen (einzeln, per Liste „eine Adresse je Zeile, optional `, admin`“), freischalten/sperren,
+Rolle setzen, löschen, Login-Link (magic, 24 h, auf jedem Gerät einlösbar) bzw. Passwort-Link (local)
+senden, offene Links widerrufen, Audit-Log einsehen. Der letzte aktive Admin kann sich nicht
+selbst aussperren.
+
+## Entwicklung
+
+```bash
+cd packages/auth-fastapi
+uv run --extra test pytest --cov                       # SQLite
+docker run -d --rm --name pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
+TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres uv run --extra test pytest -q
+```
+
+TDD ist Pflicht (CI-Job `packages`, TDD-Gate für `packages/*/src`). OIDC-Tests laufen gegen einen
+Fake-IdP ohne Netz (`tests/fake_idp.py`), Mail gegen `FakeMailer`.

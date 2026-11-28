@@ -1,0 +1,21 @@
+# Changelog — solvengine-auth
+
+## 0.1.0 (2026-11-27)
+
+Erste Fassung nach der Spezifikation in `templates/app-repo-template/README.md`.
+
+- Modi `local`, `magic`, `oidc` (Kunden-Tenant und Plattform-Registrierung Google/Microsoft),
+  `mixed`, `cloudflare`; Wechsel per ENV.
+- Sitzungen in der Kunden-DB (SQLite lokal, Postgres über `DATABASE_URL`), Tabellen `auth_*`.
+- Login per E-Mail-Link mit Gerätebindung und Code für ein zweites Gerät; Passwort-Login mit
+  argon2id und Regeln nach NIST 800-63B; OIDC-Code-Flow mit PKCE, `state`, `nonce`, strenger
+  ID-Token-Prüfung und Kontenverknüpfung nur über verifizierte E-Mail.
+- `/admin`: Nutzer einzeln und per Liste anlegen, freischalten/sperren, Rolle, Links senden und
+  widerrufen, Audit-Log.
+- Rate-Limits je Adresse und IP, CSRF, CSP mit Nonce, Logs ohne Adressen und Tokens.
+- Nach Sicherheitsreview (2026-11-27): Rate-Limit-Schlüssel normalisiert wie die Nutzersuche,
+  Client-IP nur aus `AUTH_CLIENT_IP_HEADER`, CSRF auch auf `/auth/magic` und `/auth/reset`,
+  Entra-`email`-Claim auch beim Kunden-Tenant nur mit `xms_edov`, keine automatische Verknüpfung mit
+  Admin-Konten, Cookies mit vollen Attributen gelöscht, Rate-Limit vor dem OIDC-Token-Tausch,
+  Zertifikats-Neuladen höchstens einmal pro Minute, Secrets nicht im `repr`, Admin-Seite warnt bei
+  unbestätigten wartenden Konten.

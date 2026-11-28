@@ -1,0 +1,39 @@
+[project]
+name = "solvengine-auth"
+version = "0.1.0"
+description = "Auth-Modul der Solvengine-Plattform für FastAPI-Apps: local, magic, oidc, mixed, cloudflare; /admin"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "python-multipart>=0.0.20",
+    "argon2-cffi>=23.1",
+    "pyjwt[crypto]>=2.10",
+    "httpx>=0.28",
+    "psycopg[binary]>=3.2",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.3", "pytest-cov>=6.0"]
+
+[build-system]
+requires = ["uv_build>=0.8.10,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "solvengine_auth"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["solvengine_auth"]
+branch = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# wie die App-Repos (templates/app-repo-template): Syntax, Importe, undefinierte Namen
+select = ["E4", "E7", "E9", "F", "B023"]
