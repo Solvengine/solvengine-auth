@@ -135,3 +135,12 @@ def test_admin_link_failure_is_shown(store):
 def test_unknown_user_id_gives_404(store):
     _, client, _ = admin_client(store)
     assert client.post("/admin/users/9999/delete", data={"csrf": csrf(client, "/admin")}).status_code == 404
+
+
+def test_admin_pages_have_navigation_back_to_app_and_logout(store):
+    _, client, _ = admin_client(store)
+    for path in ("/admin", "/admin/audit"):
+        html = client.get(path).text
+        assert '<nav' in html, path
+        assert 'href="/"' in html and "Zur App" in html, path
+        assert 'action="/logout"' in html and "Abmelden" in html, path

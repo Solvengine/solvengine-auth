@@ -233,12 +233,15 @@ class Auth:
         body = ("<h1>Prüfe dein Postfach</h1>"
                 '<p class="ok">Wenn die Adresse für diesen Zugang freigeschaltet ist, kommt gleich eine Mail mit '
                 f"einem Anmeldelink. Er gilt {self.settings.magic_link_ttl_min} Minuten.</p>"
-                '<p class="muted">Link auf einem anderen Gerät geöffnet? Dort steht ein sechsstelliger Code – '
-                "gib ihn hier ein:</p>"
+                "<p>Klicke auf den Link in der Mail – auf diesem Gerät, dann bist du direkt angemeldet.</p>"
+                # Code nur für den Sonderfall „Link am anderen Gerät geöffnet“: eingeklappt, damit niemand
+                # ihn in der Mail sucht (dort steht keiner; er erscheint auf dem anderen Gerät)
+                '<details><summary class="muted">Link auf einem anderen Gerät geöffnet?</summary>'
+                '<p class="muted">Dort wird ein sechsstelliger Code angezeigt – gib ihn hier ein:</p>'
                 f'<form method="post" action="/auth/magic/code">{hidden("csrf", csrf)}{hidden("next", next_path)}'
                 '<label for="code">Code</label><input id="code" name="code" inputmode="numeric" '
                 'pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>'
-                '<button type="submit">Bestätigen</button></form>')
+                '<button type="submit">Bestätigen</button></form></details>')
         return self.html("Postfach prüfen", body, request=request)
 
     # --- Router --------------------------------------------------------------------

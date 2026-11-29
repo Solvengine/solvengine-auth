@@ -175,3 +175,13 @@ def test_logs_contain_neither_address_nor_token(store, caplog):
     token = token_of(mailer.sent[-1][2].split("https://testserver", 1)[1])
     assert "anna@example.org" not in caplog.text and token not in caplog.text
     assert "login_magic" in caplog.text
+
+
+def test_code_field_is_folded_away_behind_other_device_hint(store):
+    users.create(store, "anna@example.org")
+    _, client, _ = make(store)
+    html = client.post("/login", data={"email": "anna@example.org", "csrf": csrf(client)}).text
+    assert "<details" in html and "anderen Gerät" in html
+    details = html[html.index("<details"):html.index("</details>")]
+    assert 'name="code"' in details  # Code-Feld nur aufgeklappt sichtbar, nie als Hauptweg
+    assert 'name="code"' not in html[:html.index("<details")]

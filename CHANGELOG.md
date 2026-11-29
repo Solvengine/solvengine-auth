@@ -1,5 +1,11 @@
 # Changelog — solvengine-auth
 
+## 0.2.2 (2026-11-29)
+
+- „Prüfe dein Postfach“: klare Anweisung (Link in der Mail klicken); das Code-Feld für den Sonderfall
+  „Link am anderen Gerät geöffnet“ ist eingeklappt — Nutzer suchten den Code in der Mail.
+- `/admin` und `/admin/audit`: Kopfzeile mit „← Zur App“, Nutzer, Audit-Log und Abmelden.
+
 ## 0.2.1 (2026-11-29)
 
 - Seiten des Moduls senden `Cache-Control: no-store, no-transform`. Ohne `no-transform` ersetzte

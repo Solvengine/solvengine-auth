@@ -19,6 +19,8 @@ button.small{padding:.25rem .6rem;margin:.1rem;font-size:.85rem}
 .muted{color:#5c6670;font-size:.9rem}.code{font-size:2rem;letter-spacing:.3rem;font-weight:700}
 table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{text-align:left;padding:.35rem;border-bottom:1px solid #e3e6ea;
 vertical-align:top}form.inline{display:inline}.or{margin:1.2rem 0;color:#5c6670;text-align:center}
+nav.top{margin:-.5rem 0 1.2rem;padding-bottom:.6rem;border-bottom:1px solid #e3e6ea;font-size:.95rem}
+nav.top .right{float:right}details{margin-top:1.2rem}summary{cursor:pointer}
 """
 
 

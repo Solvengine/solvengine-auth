@@ -48,9 +48,8 @@ def register(router: APIRouter, auth) -> None:
             rows.append(f"<tr><td>{ident}</td><td>{esc(u.role)}</td>"
                         f"<td>{esc(status_of(u))}</td><td>{esc(login)}</td>"
                         f"<td>{esc((u.last_login_at or '')[:16].replace('T', ' '))}</td><td>{''.join(actions)}</td></tr>")
-        body = (f"<h1>Nutzerverwaltung</h1>{message(msg, kind)}"
-                f'<p class="muted">Angemeldet als {esc(me.email)} · <a href="/admin/audit">Audit-Log</a> · '
-                f"{auth.logout_form(csrf)}</p>"
+        body = (nav(csrf, "admin") + f"<h1>Nutzerverwaltung</h1>{message(msg, kind)}"
+                f'<p class="muted">Angemeldet als {esc(me.email)}</p>'
                 "<h2>Nutzer anlegen</h2>"
                 f'<form method="post" action="/admin/users">{hidden("csrf", csrf)}'
                 '<label for="email">E-Mail-Adresse</label><input id="email" name="email" type="email" required>'
@@ -155,6 +154,13 @@ def register(router: APIRouter, auth) -> None:
         users.audit(auth.store, "links_revoked", me.id, u.id, f"{n} offene")
         return render(request, f"{n} offene Links widerrufen.")
 
+    def nav(csrf: str, here: str) -> str:
+        """Kopfzeile aller Admin-Seiten: zurück in die App, zwischen den Seiten wechseln, abmelden."""
+        link = lambda href, text, key: (f"<strong>{text}</strong>" if key == here  # noqa: E731
+                                        else f'<a href="{href}">{text}</a>')
+        return ('<nav class="top"><a href="/">← Zur App</a> · ' + link("/admin", "Nutzer", "admin") + " · "
+                + link("/admin/audit", "Audit-Log", "audit") + f'<span class="right">{auth.logout_form(csrf)}</span></nav>')
+
     @router.get("/admin/audit", include_in_schema=False)
     def audit_page(request: Request, me: users.User = admin_only):
         rows = "".join(
@@ -162,7 +168,8 @@ def register(router: APIRouter, auth) -> None:
             f"<td>{esc(e['actor_email'] or e['actor_id'] or '–')}</td>"
             f"<td>{esc(e['target_email'] or e['target_id'] or '–')}</td><td>{esc(e['detail'] or '')}</td></tr>"
             for e in users.audit_entries(auth.store))
-        body = ('<h1>Audit-Log</h1><p><a href="/admin">Zurück zur Nutzerverwaltung</a></p>'
+        _, csrf = auth.user_and_csrf(request)
+        body = (nav(csrf, "audit") + "<h1>Audit-Log</h1>"
                 "<table><tr><th>Zeit (UTC)</th><th>Aktion</th><th>von</th><th>betrifft</th><th>Detail</th></tr>"
                 f"{rows}</table>")
         return auth.html("Audit-Log", body, wide=True)
