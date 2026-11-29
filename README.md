@@ -31,6 +31,17 @@ Eigene Formulare der App brauchen das CSRF-Token (`solvengine_auth.csrf_token(re
 `csrf`). Beim ersten Start legt `AUTH_BOOTSTRAP_ADMIN` den ersten Admin an; alle weiteren Nutzer
 verwaltet der Kunde unter `/admin`.
 
+## Testlink für automatische Tests (E2E)
+
+```bash
+python -m solvengine_auth login-link e2e@solvengine.ai --create   # gibt https://…/auth/magic#t=… aus
+```
+
+Einmal-Link für einen eigenen Testnutzer (Rolle `user`, nie Admin), gilt höchstens 15 Minuten auf
+jedem Gerät, Audit-Eintrag `login_link_cli`. Läuft nur mit Zugriff auf die Kunden-DB (im
+App-Container); die Plattform holt ihn nach dem Staging-Deploy per `deploy-wrapper.sh e2e-login`.
+Kein HTTP-Weg, keine Hintertür in der App.
+
 ## Modi (`AUTH_MODE`)
 
 | Modus | Anmeldung | Wer darf hinein |

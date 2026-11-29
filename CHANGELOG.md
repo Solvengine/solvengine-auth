@@ -1,5 +1,12 @@
 # Changelog — solvengine-auth
 
+## 0.2.0 (2026-11-29)
+
+- `python -m solvengine_auth login-link <email> [--create] [--ttl MIN]`: Einmal-Anmeldelink für
+  automatische Tests nach dem Deploy (E2E). Ungebunden, höchstens 15 Minuten, nie für Admins,
+  Eintrag `login_link_cli` im Audit-Log. Die Plattform ruft ihn nur auf Staging für den Testnutzer
+  aus `E2E_USER_EMAIL` auf (`deploy-wrapper.sh`, Aktion `e2e-login`).
+
 ## 0.1.0 (2026-11-27)
 
 Erste Fassung nach der Spezifikation in `templates/app-repo-template/README.md`.
