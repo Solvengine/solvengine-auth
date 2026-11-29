@@ -1,5 +1,11 @@
 # Changelog — solvengine-auth
 
+## 0.2.1 (2026-11-29)
+
+- Seiten des Moduls senden `Cache-Control: no-store, no-transform`. Ohne `no-transform` ersetzte
+  Cloudflares Email Address Obfuscation die Adressen in `/admin` durch „[email protected]“ (das
+  Dekodier-Skript blockt die CSP zu Recht).
+
 ## 0.2.0 (2026-11-29)
 
 - `python -m solvengine_auth login-link <email> [--create] [--ttl MIN]`: Einmal-Anmeldelink für

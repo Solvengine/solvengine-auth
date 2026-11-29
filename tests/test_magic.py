@@ -22,7 +22,9 @@ def test_login_page_has_email_form_and_strict_headers(store):
     _, client, _ = make(store)
     r = client.get("/login")
     assert r.status_code == 200 and 'name="email"' in r.text and 'name="password"' not in r.text
-    assert r.headers["cache-control"] == "no-store"
+    # no-transform: Cloudflare darf nichts umschreiben (Email Obfuscation zeigte im Admin „[email protected]“,
+    # weil die CSP das Dekodier-Skript von Cloudflare zu Recht blockt)
+    assert r.headers["cache-control"] == "no-store, no-transform"
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
 
 

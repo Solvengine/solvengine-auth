@@ -121,7 +121,8 @@ class Auth:
              request: Request | None = None) -> HTMLResponse:
         nonce = secrets.token_urlsafe(16)
         resp = HTMLResponse(page(title, body, self.settings.app_name, nonce, wide, script), status_code=status)
-        resp.headers["Cache-Control"] = "no-store"
+        # no-transform: kein Umschreiben durch Proxies (Cloudflare Email Obfuscation bräche sonst die Adressen)
+        resp.headers["Cache-Control"] = "no-store, no-transform"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Content-Security-Policy"] = (
