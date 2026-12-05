@@ -16,7 +16,7 @@ button.link{background:none;color:#1e3d52;padding:0;margin:0;text-decoration:und
 button.small{padding:.25rem .6rem;margin:.1rem;font-size:.85rem}
 .err{background:#fdecea;color:#8a1c12;padding:.6rem .8rem;border-radius:6px}
 .ok{background:#e8f5ec;color:#16502a;padding:.6rem .8rem;border-radius:6px}
-.muted{color:#5c6670;font-size:.9rem}.code{font-size:2rem;letter-spacing:.3rem;font-weight:700}
+.muted{color:#5c6670;font-size:.9rem}
 table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{text-align:left;padding:.35rem;border-bottom:1px solid #e3e6ea;
 vertical-align:top}form.inline{display:inline}.or{margin:1.2rem 0;color:#5c6670;text-align:center}
 nav.top{margin:-.5rem 0 1.2rem;padding-bottom:.6rem;border-bottom:1px solid #e3e6ea;font-size:.95rem}

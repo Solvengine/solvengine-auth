@@ -99,7 +99,7 @@ def test_opening_the_link_page_does_not_consume_the_token(store):
     assert redeem(client, token_of(link)).status_code == 303
 
 
-def test_other_device_gets_code_which_logs_in_the_requesting_device(store):
+def test_link_on_other_device_stays_out_and_mail_code_logs_in_the_requesting_device(store):
     users.create(store, "anna@example.org")
     auth, pc, mailer = make(store)
     phone = TestClient(pc.app, base_url="https://testserver", follow_redirects=False)
@@ -193,6 +193,7 @@ def test_mail_carries_link_and_a_six_digit_code(store):
     client.post("/login", data={"email": "anna@example.org", "csrf": csrf(client)})
     body = mailer.sent[-1][2]
     assert "/auth/magic#t=" in body
+    assert "niemals weiter" in body   # Social Engineering: Angreifer fordert Link an, fragt das Opfer nach dem Code
     code = code_of(mailer)
     assert code.isdigit() and len(code) == 6
     r = enter_code(client, code)
@@ -240,7 +241,9 @@ def test_invitation_mail_of_the_admin_has_no_code(store):
     auth, client, mailer = admin_client(store)
     u = users.create(store, "neu@example.org")
     assert auth.send_magic(u, binding="", actor_id=1, ttl_min=60)
-    assert not re.search(r"\b\d{6}\b", mailer.sent[-1][2])
+    body = mailer.sent[-1][2]
+    assert not re.search(r"\b\d{6}\b", body)
+    assert "Code" not in body   # auch kein Satz, der einen Code verspricht (Review 0.2.4)
 
 
 def test_unknown_address_gets_a_hint_when_the_app_opts_in(store):

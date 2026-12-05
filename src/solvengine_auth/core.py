@@ -91,10 +91,16 @@ class Auth:
         request.state.auth_user, request.state.auth_csrf = user, csrf
         return user, csrf
 
-    def check_csrf(self, request: Request, value: str | None) -> None:
+    def csrf_ok(self, request: Request, value: str | None) -> bool:
+        """Einzige Stelle der CSRF-Prüfung (Formulare des Moduls und der App, auch /logout)."""
         _, expected = self.user_and_csrf(request)
-        if not equal(expected, value):
-            event("csrf_rejected", path=request.url.path)
+        if equal(expected, value):
+            return True
+        event("csrf_rejected", path=request.url.path)
+        return False
+
+    def check_csrf(self, request: Request, value: str | None) -> None:
+        if not self.csrf_ok(request, value):
             raise HTTPException(status_code=403, detail="CSRF-Prüfung fehlgeschlagen")
 
     def client_ip(self, request: Request) -> str:
@@ -188,8 +194,12 @@ class Auth:
             # (Einladungen des Admins sind ungebunden — dort hätte ein Code kein Gerät)
             code = tokens.assign_code(self.store, token, self.settings.session_secret)
             body += (f"Kommt diese Mail auf einem anderen Gerät an? Dann gib dort, wo du die Anmeldung gestartet "
-                     f"hast, diesen Code ein: {code}\n\n")
-        body += f"Link und Code gelten {dauer} und nur einmal. Wenn du sie nicht angefordert hast, ignoriere diese Mail.\n"
+                     f"hast, diesen Code ein: {code}\n\n"
+                     "Gib den Code niemals weiter, auch nicht am Telefon oder per Nachricht: Wer ihn kennt und die "
+                     "Anmeldung gestartet hat, ist damit angemeldet.\n\n"
+                     f"Link und Code gelten {dauer} und nur einmal. Wenn du sie nicht angefordert hast, ignoriere diese Mail.\n")
+        else:
+            body += f"Der Link gilt {dauer} und nur einmal. Wenn du ihn nicht angefordert hast, ignoriere diese Mail.\n"
         users.audit(self.store, "magic_link_requested" if actor_id is None else "magic_link_sent", actor_id, user.id)
         return self.send(user.email, f"Dein Anmeldelink für {self.settings.app_name}", body, user.id, actor_id)
 
@@ -348,7 +358,7 @@ class Auth:
         @r.post("/logout", include_in_schema=False)
         async def logout(request: Request):
             form = await request.form()
-            user, expected = self.user_and_csrf(request)
+            user, _ = self.user_and_csrf(request)
             target = "/cdn-cgi/access/logout" if s.mode == "cloudflare" else "/login"
             if user is None:
                 # Keine Sitzung (veraltetes Formular nach Zurück-Taste oder aus einem zweiten Tab): nichts zu
@@ -356,10 +366,9 @@ class Auth:
                 resp = RedirectResponse("/login", status_code=303)
                 self.forget_cookie(resp, self.session_cookie)
                 return resp
-            if not equal(expected, form.get("csrf")):
+            if not self.csrf_ok(request, form.get("csrf")):
                 # Fremdes oder veraltetes Token bei laufender Sitzung: kein erzwungenes Abmelden; /login zeigt
                 # „Angemeldet als …“ mit einem frischen Abmelden-Formular
-                event("csrf_rejected", path=request.url.path)
                 return RedirectResponse("/login", status_code=303)
             sessions.destroy(self.store, request.cookies.get(self.session_cookie))
             users.audit(self.store, "logout", user.id, user.id)

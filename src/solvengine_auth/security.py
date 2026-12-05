@@ -15,7 +15,7 @@ def hash_token(token: str) -> str:
 
 
 def new_code() -> str:
-    """Sechsstelliger Bestätigungscode für den Login-Link auf einem anderen Gerät."""
+    """Sechsstelliger Code in der Anmelde-Mail — einzugeben am Gerät, das die Anmeldung gestartet hat."""
     return f"{secrets.randbelow(10**6):06d}"
 
 

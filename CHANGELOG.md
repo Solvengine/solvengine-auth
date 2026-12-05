@@ -1,5 +1,11 @@
 # Changelog — solvengine-auth
 
+## 0.2.5 (2026-12-05)
+
+- Review 0.2.3/0.2.4: Anmelde-Mail warnt vor der Weitergabe des Codes (Social Engineering: Angreifer fordert
+  den Link an und fragt das Opfer nach dem Code); Einladungsmails des Admins versprechen keinen Code mehr;
+  `csrf_ok()` ist die einzige CSRF-Prüfung (auch `/logout`); README beschreibt den Code-Weg; tote CSS-Klasse entfernt.
+
 ## 0.2.4 (2026-12-05)
 
 - Die Anmelde-Mail enthält neben dem Link einen sechsstelligen Code (Erwartung aus Slack & Co.; Befund 0.2.2:

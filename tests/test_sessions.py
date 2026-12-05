@@ -92,3 +92,16 @@ def test_logout_with_stale_token_keeps_session_and_redirects_to_login(store):
     assert store.one("SELECT COUNT(*) AS n FROM auth_sessions")["n"] == 1
     assert client.get("/", headers={"Accept": "application/json"}).status_code == 200
     assert "Abmelden" in client.get("/login").text
+
+
+def test_logout_uses_the_shared_csrf_check(store, monkeypatch):
+    """Eine spätere Änderung der CSRF-Prüfung darf das Abmelden nicht übersehen (Review 0.2.3)."""
+    from solvengine_auth import core
+    users.create(store, "anna@example.org")
+    auth, client, mailer = make(store)
+    magic_login(client, mailer, "anna@example.org")
+    seen = []
+    orig = core.Auth.csrf_ok
+    monkeypatch.setattr(core.Auth, "csrf_ok", lambda self, request, value: seen.append(value) or orig(self, request, value))
+    client.post("/logout", data={"csrf": "veraltet"})
+    assert seen == ["veraltet"]

@@ -84,8 +84,10 @@ Wechsel zwischen den Modi ist eine `.env`-Änderung, kein Code.
 **magic** — `GET /login` → Nutzer gibt E-Mail ein → `POST /login` (CSRF) → immer die Seite „Prüfe dein
 Postfach“; nur für aktive Nutzer geht eine Mail mit `APP_BASE_URL/auth/magic#t=<token>` (Token im
 Fragment: nie im Zugriffslog, nie im Referer). Klick → Seite mit Button → `POST /auth/magic` löst
-das Token ein (atomar, einmalig) → Sitzung. Anderes Gerät: Seite zeigt einen Code, den der Nutzer am
-anfragenden Gerät unter „Prüfe dein Postfach“ eingibt (`POST /auth/magic/code`, 5 Versuche).
+das Token ein (atomar, einmalig) → Sitzung. Die Mail trägt zusätzlich einen sechsstelligen Code: kommt sie auf
+einem anderen Gerät an, gibt der Nutzer ihn am anfragenden Gerät unter „Prüfe dein Postfach“ ein
+(`POST /auth/magic/code`, nur mit dessen Vor-Sitzung gültig, 5 Versuche). Der Link auf dem anderen Gerät meldet
+nicht an, sondern verweist auf den Code aus der Mail.
 
 **local** — `POST /login` mit E-Mail + Passwort; Fehlermeldung für falsches Passwort und unbekannte
 Adresse gleich, Rechenzeit ebenso. Passwort setzen/zurücksetzen nur über einen Link vom Admin
