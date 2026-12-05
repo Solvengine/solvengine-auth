@@ -106,8 +106,8 @@ def test_other_device_gets_code_which_logs_in_the_requesting_device(store):
     pc.post("/login", data={"email": "anna@example.org", "csrf": csrf(pc)})
     token = token_of(last_link(mailer))
     r = redeem(phone, token)
-    assert r.status_code == 200
-    code = re.search(r'class="code">(\d{6})<', r.text).group(1)
+    assert r.status_code == 200 and "Anderes Gerät" in r.text
+    code = code_of(mailer)   # der Code steht in der Mail (seit 0.2.4), nicht auf dem anderen Gerät
     assert phone.get("/", headers={"Accept": "application/json"}).status_code == 401  # Handy bleibt draußen
     ok = pc.post("/auth/magic/code", data={"code": code, "csrf": csrf(pc)})
     assert ok.status_code == 303
@@ -117,10 +117,8 @@ def test_other_device_gets_code_which_logs_in_the_requesting_device(store):
 def test_wrong_codes_burn_the_link_after_five_attempts(store):
     users.create(store, "anna@example.org")
     _, pc, mailer = make(store)
-    phone = TestClient(pc.app, base_url="https://testserver", follow_redirects=False)
     pc.post("/login", data={"email": "anna@example.org", "csrf": csrf(pc)})
-    token = token_of(last_link(mailer))
-    code = re.search(r'class="code">(\d{6})<', redeem(phone, token).text).group(1)
+    code = code_of(mailer)
     wrong = "000000" if code != "000000" else "111111"
     for _ in range(5):
         assert pc.post("/auth/magic/code", data={"code": wrong, "csrf": csrf(pc)}).status_code == 400
@@ -177,14 +175,72 @@ def test_logs_contain_neither_address_nor_token(store, caplog):
     assert "login_magic" in caplog.text
 
 
-def test_code_field_is_folded_away_behind_other_device_hint(store):
+def code_of(mailer) -> str:
+    return re.search(r"Code[^\n]*?(\d{6})", mailer.sent[-1][2]).group(1)
+
+
+def enter_code(client, code: str, next_path: str = "/"):
+    page = client.get("/login").text   # Postfach-Seite und Login-Seite tragen dasselbe Vor-Sitzungs-Token
+    form_csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    return client.post("/auth/magic/code", data={"code": code, "csrf": form_csrf, "next": next_path})
+
+
+def test_mail_carries_link_and_a_six_digit_code(store):
+    """Erwartung aus Slack & Co. (Befund 0.2.2: Nutzer suchten den Code in der Mail): Link fürs gleiche Gerät,
+    Code zum Abtippen, wenn die Mail auf einem anderen Gerät aufgeht."""
+    users.create(store, "anna@example.org")
+    _, client, mailer = make(store)
+    client.post("/login", data={"email": "anna@example.org", "csrf": csrf(client)})
+    body = mailer.sent[-1][2]
+    assert "/auth/magic#t=" in body
+    code = code_of(mailer)
+    assert code.isdigit() and len(code) == 6
+    r = enter_code(client, code)
+    assert r.status_code == 303 and r.headers["location"] == "/", r.text
+    assert client.get("/", headers={"Accept": "application/json"}).status_code == 200
+
+
+def test_code_from_mail_works_only_on_the_requesting_device(store):
+    users.create(store, "anna@example.org")
+    _, client, mailer = make(store)
+    client.post("/login", data={"email": "anna@example.org", "csrf": csrf(client)})
+    code = code_of(mailer)
+    other = TestClient(client.app, base_url="https://testserver", follow_redirects=False)
+    r = enter_code(other, code)
+    assert r.status_code == 400 and "stimmt nicht" in r.text
+    assert other.get("/", headers={"Accept": "application/json"}).status_code == 401
+    assert enter_code(client, code).status_code == 303   # am anfragenden Gerät weiterhin gültig
+
+
+def test_link_on_another_device_points_to_the_code_in_the_mail(store):
+    """Der Code steht in der Mail; das andere Gerät zeigt keinen zweiten Code mehr (der würde den aus der Mail
+    ungültig machen), sondern sagt, wo der Code einzugeben ist."""
+    users.create(store, "anna@example.org")
+    _, client, mailer = make(store)
+    client.post("/login", data={"email": "anna@example.org", "csrf": csrf(client)})
+    token, code = token_of(last_link(mailer)), code_of(mailer)
+    other = TestClient(client.app, base_url="https://testserver", follow_redirects=False)
+    r = redeem(other, token)
+    assert r.status_code == 200 and "Anderes Gerät" in r.text and "Code aus der Mail" in r.text
+    assert 'class="code"' not in r.text
+    assert enter_code(client, code).status_code == 303   # Code aus der Mail gilt weiter
+
+
+def test_check_mail_page_shows_the_code_field_directly(store):
     users.create(store, "anna@example.org")
     _, client, _ = make(store)
     html = client.post("/login", data={"email": "anna@example.org", "csrf": csrf(client)}).text
-    assert "<details" in html and "anderen Gerät" in html
-    details = html[html.index("<details"):html.index("</details>")]
-    assert 'name="code"' in details  # Code-Feld nur aufgeklappt sichtbar, nie als Hauptweg
-    assert 'name="code"' not in html[:html.index("<details")]
+    assert "<details" not in html
+    assert 'name="code"' in html and "Code aus der Mail" in html
+
+
+def test_invitation_mail_of_the_admin_has_no_code(store):
+    """Einladungen sind ungebunden (kein anfragendes Gerät) — ein Code hätte kein Gerät, an dem er gilt."""
+    from helpers import admin_client
+    auth, client, mailer = admin_client(store)
+    u = users.create(store, "neu@example.org")
+    assert auth.send_magic(u, binding="", actor_id=1, ttl_min=60)
+    assert not re.search(r"\b\d{6}\b", mailer.sent[-1][2])
 
 
 def test_unknown_address_gets_a_hint_when_the_app_opts_in(store):

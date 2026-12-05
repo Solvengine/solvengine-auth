@@ -53,16 +53,16 @@ def consume(store: Store, row: dict) -> bool:
                      "AND revoked_at IS NULL", (ts(), row["token_hash"])) == 1
 
 
-def start_code(store: Store, row: dict, secret: str) -> str:
-    """Link auf einem anderen Gerät geöffnet: Code erzeugen, den man am anfragenden Gerät eingibt."""
+def assign_code(store: Store, token: str, secret: str) -> str:
+    """Sechsstelliger Code zum Link (steht in der Mail): einzulösen nur am anfragenden Gerät (binding)."""
     code = new_code()
     store.run("UPDATE auth_login_tokens SET code_hash = ?, code_attempts = 0 WHERE token_hash = ?",
-              (keyed(secret, code + row["token_hash"]), row["token_hash"]))
+              (keyed(secret, code + hash_token(token)), hash_token(token)))
     return code
 
 
 def redeem_code(store: Store, binding: str, code: str, secret: str) -> dict | None:
-    """Code am anfragenden Gerät: passendes offenes Token dieser Sitzung einlösen. Nach
+    """Code aus der Mail am anfragenden Gerät: passendes offenes Token dieser Sitzung einlösen. Nach
     MAX_CODE_ATTEMPTS Fehlversuchen wird das Token widerrufen."""
     if not binding:
         return None

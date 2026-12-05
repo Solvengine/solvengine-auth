@@ -47,7 +47,7 @@ Kein HTTP-Weg, keine Hintertür in der App.
 | Modus | Anmeldung | Wer darf hinein |
 |---|---|---|
 | `local` | E-Mail + Passwort (argon2id, Regeln nach NIST 800-63B); Passwort setzt der Nutzer über einen Link, den der Admin schickt | nur vom Admin angelegte Nutzer |
-| `magic` | E-Mail-Link ohne Passwort (15 Min, einmalig, an das anfragende Gerät gebunden; anderes Gerät: 6-stelliger Code) | nur vom Admin angelegte, freigeschaltete Nutzer; unbekannte Adressen sehen dieselbe neutrale Seite (oder mit `MAGIC_UNKNOWN_HINT=1` sofort den Hinweis „nicht freigeschaltet“) |
+| `magic` | E-Mail mit Link und 6-stelligem Code (15 Min, einmalig); Link fürs gleiche Gerät, Code zum Abtippen, wenn die Mail auf einem anderen Gerät ankommt — beides gilt nur für das Gerät, das die Anmeldung gestartet hat | nur vom Admin angelegte, freigeschaltete Nutzer; unbekannte Adressen sehen dieselbe neutrale Seite (oder mit `MAGIC_UNKNOWN_HINT=1` sofort den Hinweis „nicht freigeschaltet“) |
 | `oidc` | „Mit Google / Microsoft anmelden“ (Plattform-Registrierung, `OIDC_PROVIDERS`) oder Firmenkonto des Kunden (`OIDC_ISSUER`); bei Plattform-Registrierung bleibt der E-Mail-Link als zweiter Weg aktiv | `OIDC_ALLOWED_DOMAIN` sofort, alle anderen „warten auf Freischaltung“ durch den Admin |
 | `mixed` | OIDC + E-Mail-Link bzw. Passwort (`MIXED_LOCAL_MODE`) auf einer Seite — **Standard für gemischte Zielgruppen** | wie oben |
 | `cloudflare` | Cloudflare Access vor der App; das Modul prüft das signierte Access-Token (nie den Klartext-Header) | wer Access hereinlässt — Sperren und Rollen trotzdem über `/admin` |

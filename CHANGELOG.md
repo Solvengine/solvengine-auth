@@ -1,5 +1,13 @@
 # Changelog — solvengine-auth
 
+## 0.2.4 (2026-12-05)
+
+- Die Anmelde-Mail enthält neben dem Link einen sechsstelligen Code (Erwartung aus Slack & Co.; Befund 0.2.2:
+  Nutzer suchten den Code in der Mail). Der Code gilt nur auf dem Gerät, das die Anmeldung gestartet hat, so
+  lange wie der Link, höchstens 5 Fehlversuche. Die Seite „Prüfe dein Postfach“ zeigt das Code-Feld direkt.
+  Wird der Link auf einem anderen Gerät geöffnet, verweist die Seite auf den Code aus der Mail (vorher zeigte
+  sie einen eigenen Code). Einladungen des Admins (ungebunden) bleiben ohne Code.
+
 ## 0.2.3 (2026-12-05)
 
 - `/logout` ohne gültige Sitzung (veraltetes Formular nach der Zurück-Taste oder aus einem zweiten Tab)

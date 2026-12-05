@@ -180,10 +180,16 @@ class Auth:
                    ttl_min: int | None = None) -> bool:
         ttl = ttl_min or self.settings.magic_link_ttl_min
         token = tokens.issue(self.store, user.id, "magic", ttl, binding)
+        dauer = f"{ttl if ttl < 120 else ttl // 60} {'Minuten' if ttl < 120 else 'Stunden'}"
         body = (f"Hallo,\n\nmit diesem Link meldest du dich bei {self.settings.app_name} an:\n\n"
-                f"{self.link('/auth/magic', token, next_path)}\n\n"
-                f"Der Link gilt {ttl if ttl < 120 else ttl // 60} {'Minuten' if ttl < 120 else 'Stunden'} "
-                "und nur einmal. Wenn du ihn nicht angefordert hast, ignoriere diese Mail.\n")
+                f"{self.link('/auth/magic', token, next_path)}\n\n")
+        if binding:
+            # Code nur für gebundene Links: er gilt allein auf dem Gerät, das den Link angefordert hat
+            # (Einladungen des Admins sind ungebunden — dort hätte ein Code kein Gerät)
+            code = tokens.assign_code(self.store, token, self.settings.session_secret)
+            body += (f"Kommt diese Mail auf einem anderen Gerät an? Dann gib dort, wo du die Anmeldung gestartet "
+                     f"hast, diesen Code ein: {code}\n\n")
+        body += f"Link und Code gelten {dauer} und nur einmal. Wenn du sie nicht angefordert hast, ignoriere diese Mail.\n"
         users.audit(self.store, "magic_link_requested" if actor_id is None else "magic_link_sent", actor_id, user.id)
         return self.send(user.email, f"Dein Anmeldelink für {self.settings.app_name}", body, user.id, actor_id)
 
@@ -232,16 +238,14 @@ class Auth:
     def check_mail_page(self, request: Request, next_path: str, csrf: str) -> HTMLResponse:
         body = ("<h1>Prüfe dein Postfach</h1>"
                 '<p class="ok">Wenn die Adresse für diesen Zugang freigeschaltet ist, kommt gleich eine Mail mit '
-                f"einem Anmeldelink. Er gilt {self.settings.magic_link_ttl_min} Minuten.</p>"
+                f"einem Anmeldelink und einem Code. Beides gilt {self.settings.magic_link_ttl_min} Minuten.</p>"
                 "<p>Klicke auf den Link in der Mail – auf diesem Gerät, dann bist du direkt angemeldet.</p>"
-                # Code nur für den Sonderfall „Link am anderen Gerät geöffnet“: eingeklappt, damit niemand
-                # ihn in der Mail sucht (dort steht keiner; er erscheint auf dem anderen Gerät)
-                '<details><summary class="muted">Link auf einem anderen Gerät geöffnet?</summary>'
-                '<p class="muted">Dort wird ein sechsstelliger Code angezeigt – gib ihn hier ein:</p>'
+                # Zweiter Weg, gleichwertig sichtbar: Mail kommt auf dem Handy an, angemeldet wird am Laptop
+                "<p>Kommt die Mail auf einem anderen Gerät an? Dann gib hier den <b>Code aus der Mail</b> ein:</p>"
                 f'<form method="post" action="/auth/magic/code">{hidden("csrf", csrf)}{hidden("next", next_path)}'
-                '<label for="code">Code</label><input id="code" name="code" inputmode="numeric" '
+                '<label for="code">Code aus der Mail</label><input id="code" name="code" inputmode="numeric" '
                 'pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>'
-                '<button type="submit">Bestätigen</button></form></details>')
+                '<button type="submit">Anmelden</button></form>')
         return self.html("Postfach prüfen", body, request=request)
 
     # --- Router --------------------------------------------------------------------
@@ -320,13 +324,12 @@ class Auth:
                 if not tokens.consume(self.store, row):
                     return self.error("Der Link wurde gerade schon benutzt.", request=request)
                 return self.login_response(user, str(form.get("next") or "/"), "magic")
-            code = tokens.start_code(self.store, row, s.session_secret)
             event("magic_other_device", user_id=user.id)
-            body = ("<h1>Anderes Gerät</h1><p>Dieser Link wurde auf einem anderen Gerät angefordert. "
-                    "Gib dort diesen Code ein:</p>"
-                    f'<p class="code">{esc(code)}</p><p class="muted">Nur eingeben, wenn du diese Anmeldung gerade selbst gestartet hast. '
-                    'Niemals weitergeben. Der Code gilt so lange wie der Link.</p>')
-            return self.html("Code", body)
+            body = ("<h1>Anderes Gerät</h1><p>Die Anmeldung wurde auf einem anderen Gerät gestartet. "
+                    "Gib dort auf der Seite „Prüfe dein Postfach“ den <b>Code aus der Mail</b> ein.</p>"
+                    '<p class="muted">Nur eingeben, wenn du diese Anmeldung gerade selbst gestartet hast. '
+                    "Den Code niemals weitergeben. Er gilt so lange wie der Link.</p>")
+            return self.html("Anderes Gerät", body)
 
         @r.post("/auth/magic/code", include_in_schema=False)
         async def magic_code(request: Request):
