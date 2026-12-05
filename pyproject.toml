@@ -1,6 +1,6 @@
 [project]
 name = "solvengine-auth"
-version = "0.2.2"
+version = "0.2.3"
 description = "Auth-Modul der Solvengine-Plattform für FastAPI-Apps: local, magic, oidc, mixed, cloudflare; /admin"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -1,5 +1,14 @@
 # Changelog — solvengine-auth
 
+## 0.2.3 (2026-12-05)
+
+- `/logout` ohne gültige Sitzung (veraltetes Formular nach der Zurück-Taste oder aus einem zweiten Tab)
+  leitet zur Anmeldeseite, statt `403 {"detail": "CSRF-Prüfung fehlgeschlagen"}` zu zeigen. Mit Sitzung
+  und falschem Token bleibt die Sitzung bestehen (kein erzwungenes Abmelden), die Antwort ist ebenfalls
+  die Anmeldeseite — dort steht „Angemeldet als …“ mit frischem Abmelden-Formular. Befund ReproTraining-Staging.
+- `MAGIC_UNKNOWN_HINT=1`: unbekannte oder gesperrte Adresse bekommt beim Anfordern des Links sofort
+  „nicht freigeschaltet“ statt der neutralen Postfach-Seite. Standard bleibt neutral (verrät sonst, wer Zugang hat).
+
 ## 0.2.2 (2026-11-29)
 
 - „Prüfe dein Postfach“: klare Anweisung (Link in der Mail klicken); das Code-Feld für den Sonderfall

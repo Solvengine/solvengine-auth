@@ -283,6 +283,9 @@ class Auth:
                 event("magic_requested", known=1)
             else:
                 event("magic_requested", known=0)
+                if s.magic_unknown_hint:
+                    return self.login_page(request, next_path, "Diese E-Mail-Adresse ist für diesen Zugang nicht "
+                                           "freigeschaltet. Prüfe die Schreibweise oder wende dich an deine Ansprechperson.")
             return self.check_mail_page(request, next_path, csrf)
 
         @r.get("/auth/magic", include_in_schema=False)
@@ -342,13 +345,22 @@ class Auth:
         @r.post("/logout", include_in_schema=False)
         async def logout(request: Request):
             form = await request.form()
-            self.check_csrf(request, form.get("csrf"))
-            user, _ = self.user_and_csrf(request)
-            sessions.destroy(self.store, request.cookies.get(self.session_cookie))
-            if user:
-                users.audit(self.store, "logout", user.id, user.id)
-                event("logout", user_id=user.id)
+            user, expected = self.user_and_csrf(request)
             target = "/cdn-cgi/access/logout" if s.mode == "cloudflare" else "/login"
+            if user is None:
+                # Keine Sitzung (veraltetes Formular nach Zurück-Taste oder aus einem zweiten Tab): nichts zu
+                # schützen, einfach zur Anmeldeseite — statt einer rohen 403-Antwort
+                resp = RedirectResponse("/login", status_code=303)
+                self.forget_cookie(resp, self.session_cookie)
+                return resp
+            if not equal(expected, form.get("csrf")):
+                # Fremdes oder veraltetes Token bei laufender Sitzung: kein erzwungenes Abmelden; /login zeigt
+                # „Angemeldet als …“ mit einem frischen Abmelden-Formular
+                event("csrf_rejected", path=request.url.path)
+                return RedirectResponse("/login", status_code=303)
+            sessions.destroy(self.store, request.cookies.get(self.session_cookie))
+            users.audit(self.store, "logout", user.id, user.id)
+            event("logout", user_id=user.id)
             resp = RedirectResponse(target, status_code=303)
             self.forget_cookie(resp, self.session_cookie)
             return resp

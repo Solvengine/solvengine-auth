@@ -185,3 +185,20 @@ def test_code_field_is_folded_away_behind_other_device_hint(store):
     details = html[html.index("<details"):html.index("</details>")]
     assert 'name="code"' in details  # Code-Feld nur aufgeklappt sichtbar, nie als Hauptweg
     assert 'name="code"' not in html[:html.index("<details")]
+
+
+def test_unknown_address_gets_a_hint_when_the_app_opts_in(store):
+    """MAGIC_UNKNOWN_HINT=1 (geschlossene Nutzerkreise): sofort sagen, dass die Adresse nicht freigeschaltet
+    ist, statt auf eine Mail warten zu lassen. Standard bleibt die neutrale Seite."""
+    admin = users.create(store, "chefin@example.org", role="admin")
+    u = users.create(store, "ruht@example.org")
+    users.set_active(store, u.id, False, actor_id=admin.id)
+    users.create(store, "anna@example.org")
+    _, client, mailer = make(store, MAGIC_UNKNOWN_HINT="1")
+    for email in ("fremd@example.org", "ruht@example.org"):
+        r = client.post("/login", data={"email": email, "csrf": csrf(client)})
+        assert r.status_code == 200 and "nicht freigeschaltet" in r.text and "Postfach" not in r.text, email
+        assert 'name="email"' in r.text  # Formular bleibt zum Korrigieren stehen
+    assert mailer.sent == []
+    r = client.post("/login", data={"email": "anna@example.org", "csrf": csrf(client)})
+    assert "Postfach" in r.text and len(mailer.sent) == 1

@@ -29,6 +29,7 @@ class AuthSettings:
     cookie_secure: bool = True
     app_name: str = "Anmeldung"
     magic_link_ttl_min: int = 15
+    magic_unknown_hint: bool = False  # unbekannte Adresse sofort melden statt neutraler Seite (geschlossene Kreise)
     mixed_local_mode: str = "magic"
     smtp_url: str = field(default="", repr=False)
     mail_from: str = ""
@@ -98,6 +99,7 @@ class AuthSettings:
         s = cls(
             mode=mode, session_secret=secret, base_url=base_url, cookie_secure=secure,
             app_name=get("AUTH_APP_NAME", "Anmeldung"), magic_link_ttl_min=ttl, mixed_local_mode=mixed_local,
+            magic_unknown_hint=get("MAGIC_UNKNOWN_HINT", "0") in ("1", "true", "yes"),
             smtp_url=get("SMTP_URL"), mail_from=get("MAIL_FROM"),
             oidc_issuer=get("OIDC_ISSUER").rstrip("/"), oidc_client_id=get("OIDC_CLIENT_ID"),
             oidc_client_secret=get("OIDC_CLIENT_SECRET"), oidc_allowed_domains=_csv(get("OIDC_ALLOWED_DOMAIN")),

@@ -72,3 +72,23 @@ def test_next_parameter_only_allows_local_paths(store):
     from helpers import last_link, token_of
     r = redeem(client, token_of(last_link(mailer)))
     assert r.headers["location"] == "/"
+
+
+def test_logout_without_session_redirects_to_login_instead_of_403(store):
+    """Veraltetes Abmelden-Formular (Zurück-Taste, zweiter Tab) nach dem Abmelden: nichts mehr zu schützen."""
+    _, client, _ = make(store)
+    r = client.post("/logout", data={"csrf": "veraltet"})
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+
+
+def test_logout_with_stale_token_keeps_session_and_redirects_to_login(store):
+    """Falsches Token bei laufender Sitzung: kein erzwungenes Abmelden, aber auch keine rohe 403-Seite —
+    /login zeigt „Angemeldet als …“ mit einem frischen Abmelden-Formular."""
+    users.create(store, "anna@example.org")
+    _, client, mailer = make(store)
+    magic_login(client, mailer, "anna@example.org")
+    r = client.post("/logout", data={"csrf": "veraltet"})
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+    assert store.one("SELECT COUNT(*) AS n FROM auth_sessions")["n"] == 1
+    assert client.get("/", headers={"Accept": "application/json"}).status_code == 200
+    assert "Abmelden" in client.get("/login").text
