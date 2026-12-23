@@ -1,5 +1,17 @@
 # Changelog — solvengine-auth
 
+## 0.2.6 (2026-12-23)
+
+- Fehlerregel: Ein abgefangener Fehler, bei dem der Nutzer nicht bekommt, was er wollte, steht auf Stufe ERROR im
+  Log (damit Sentrys Logging-Integration ein Ereignis daraus macht), ohne Personendaten. Betroffen: `mail_failed`
+  (Fehlertyp, SMTP-Code, Hostname; keine Adresse; Audit-Eintrag und neutrale Antwort bleiben), `oidc_provider_down`
+  (auch wenn Discovery/JWKS mit 4xx antworten oder Pflichtfelder fehlen), Fehlkonfiguration am Token-Endpunkt
+  (`oidc_token_endpoint`, Status und OAuth-Fehlercode; `invalid_grant` bleibt ein Nutzerfehler) und nicht
+  abrufbare Cloudflare-Access-Zertifikate (`cloudflare_certs_unavailable`). Erwartbare Nutzerfehler (falscher Code,
+  abgelaufener Link, abgebrochene Anmeldung, ungültiges Token) bleiben auf INFO.
+- SMTP: Bei Verbindungsfehlern vor dem Versand (DNS, Timeout, Abbruch, 4xx beim Verbindungsaufbau/Login) einmal
+  nach 2 s erneut versuchen. Nie nach 5xx und nie ab MAIL/RCPT/DATA (kein Doppelversand).
+
 ## 0.2.5 (2026-12-05)
 
 - Review 0.2.3/0.2.4: Anmelde-Mail warnt vor der Weitergabe des Codes (Social Engineering: Angreifer fordert

@@ -5,6 +5,7 @@ der Kunden-DB; verknüpft wird über (Issuer, sub), über die E-Mail nur, wenn s
 import base64
 import hashlib
 import json
+import logging
 import secrets
 import time
 from dataclasses import dataclass
@@ -18,6 +19,8 @@ from fastapi.responses import RedirectResponse
 from . import users
 from .html import esc
 from .security import equal, keyed
+
+log = logging.getLogger("solvengine_auth")
 
 FLOW_TTL = 600
 CACHE_TTL = 3600
@@ -81,7 +84,7 @@ class Oidc:
         if r.status_code >= 500 or r.status_code == 429:
             raise ProviderDown(f"HTTP {r.status_code}")
         if r.status_code != 200:
-            raise OidcError(f"HTTP {r.status_code}")
+            raise ProviderDown(f"HTTP {r.status_code}")  # Metadaten/Schlüssel nicht abrufbar: Anbieter-/Konfig-Problem
         return r.json()
 
     def config(self, p: Provider) -> dict:
@@ -91,7 +94,7 @@ class Oidc:
         cfg = self._get(p.discovery)
         for key in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
             if not str(cfg.get(key, "")).startswith("https://"):
-                raise OidcError(f"Discovery ohne {key}")
+                raise ProviderDown(f"Discovery ohne {key}")
         self._config[p.name] = (time.time(), cfg)
         return cfg
 
@@ -143,8 +146,9 @@ class Oidc:
                 raise HTTPException(status_code=404)
             return p
 
-        def down(request: Request, p: Provider, next_path: str):
-            event("oidc_provider_down", provider=p.name)
+        def down(request: Request, p: Provider, next_path: str, exc: Exception):
+            # ERROR: der Nutzer kann sich mit diesem Anbieter nicht anmelden (Sentry), nur Anbieter und Grund
+            log.error("auth oidc_provider_down provider=%s reason=%s", p.name, exc)
             return self.auth.login_page(request, next_path,
                                         f"Die Anmeldung mit {p.label.replace('Mit ', '').replace(' anmelden', '')} "
                                         "ist gerade nicht möglich. Bitte nutze den Link per E-Mail oder versuche es "
@@ -156,10 +160,8 @@ class Oidc:
             next_path = safe_next(next)
             try:
                 cfg = self.config(p)
-            except ProviderDown:
-                return down(request, p, next_path)
-            except OidcError:
-                return down(request, p, next_path)
+            except ProviderDown as exc:
+                return down(request, p, next_path, exc)
             state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
             challenge = _b64(hashlib.sha256(verifier.encode()).digest())
             params = {"response_type": "code", "client_id": p.client_id, "redirect_uri": self.redirect_uri(p),
@@ -186,8 +188,8 @@ class Oidc:
                     event("oidc_cancelled", provider=p.name)
                     return self._fail("Die Anmeldung wurde abgebrochen.", request)
                 claims = self._exchange(p, code, flow)
-            except ProviderDown:
-                return down(request, p, "/")
+            except ProviderDown as exc:
+                return down(request, p, "/", exc)
             except (OidcError, jwt.PyJWTError, KeyError, ValueError) as exc:
                 event("oidc_rejected", provider=p.name, reason=type(exc).__name__)
                 return self._fail("Die Anmeldung konnte nicht bestätigt werden. Bitte erneut versuchen.", request)
@@ -213,9 +215,21 @@ class Oidc:
             raise ProviderDown(type(exc).__name__) from exc
         if r.status_code >= 500:
             raise ProviderDown(f"HTTP {r.status_code}")
-        if r.status_code != 200 or "id_token" not in r.json():
+        try:
+            data = r.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            data = {}
+        err = data.get("error") if r.status_code != 200 else None
+        if r.status_code != 200 or "id_token" not in data:
+            # invalid_grant = Code abgelaufen/schon benutzt (Nutzerfehler); alles andere (invalid_client, 401, leere
+            # Antwort) ist Konfiguration oder Anbieter und gehört auf ERROR. Nie Code, Token oder Antwortinhalt loggen.
+            if err != "invalid_grant":
+                log.error("auth oidc_token_endpoint provider=%s status=%s error=%s", p.name, r.status_code,
+                          err if isinstance(err, str) and len(err) < 40 else None)
             raise OidcError(f"Token-Endpunkt HTTP {r.status_code}")
-        id_token = r.json()["id_token"]
+        id_token = data["id_token"]
         header = jwt.get_unverified_header(id_token)
         if header.get("alg") != "RS256":
             raise OidcError("nur RS256")

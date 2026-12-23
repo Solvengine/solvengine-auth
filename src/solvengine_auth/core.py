@@ -175,7 +175,11 @@ class Auth:
             return True
         except MailError as exc:
             users.audit(self.store, "mail_failed", actor_id, user_id, str(exc))
-            event("mail_failed", user_id=user_id, error=type(exc).__name__)
+            # ERROR (nicht INFO): der Nutzer bekommt seine Mail nicht, die Antwort bleibt aber neutral — nur das Log
+            # macht es für den Betreiber sichtbar (Sentry). Ohne Adresse und Text, nur Fehlertyp/Code/Host.
+            log.error("auth mail_failed user_id=%s error=%s smtp_code=%s host=%s", user_id,
+                      getattr(exc, "error_type", type(exc).__name__), getattr(exc, "smtp_code", None),
+                      getattr(exc, "host", None))
             return False
 
     def link(self, path: str, token: str, next_path: str = "") -> str:
