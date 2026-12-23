@@ -120,6 +120,9 @@ Modul prüft Signatur (JWKS der Team-Domain), `iss`, `aud`, `exp` und legt unbek
 - Audit-Log in der Kunden-DB (`auth_audit_log`): wer hat wann welchen Nutzer angelegt, gesperrt,
   Rolle geändert, Links gesendet/widerrufen, Logins, Mail-Fehler. Betriebslog (stdout) nur
   Ereignisse und IDs — nie Adressen, Tokens oder Links.
+  Fehler, bei denen der Nutzer sein Ziel nicht erreicht (Mailversand, Anbieter nicht erreichbar, Token-Endpunkt
+  abgelehnt, Access-Zertifikate nicht abrufbar), stehen auf ERROR (Logger `solvengine_auth`), damit Sentry sie als
+  Ereignis sieht. Der Mailversand wiederholt bei Verbindungsfehlern vor dem Versand einmal nach 2 s, nie danach.
 - Datensparsamkeit: Löschen eines Nutzers entfernt Konto, Sitzungen und Links; das Audit-Log behält
   nur die Nummer. Wartende OIDC-Konten verfallen nach 30 Tagen.
 

@@ -4,6 +4,7 @@ Dem Header Cf-Access-Authenticated-User-Email wird nie vertraut. Nutzer, Rollen,
 /admin liegen wie in den anderen Modi in der Kunden-DB — so wechselt eine App später ohne
 Code-Änderung zu magic/mixed."""
 
+import logging
 import time
 
 import httpx
@@ -11,6 +12,8 @@ import jwt
 from fastapi import Request
 
 from . import users
+
+log = logging.getLogger("solvengine_auth")
 
 CACHE_TTL = 3600
 MIN_REFRESH = 60  # unbekannte kid lädt die Zertifikate höchstens einmal pro Minute neu
@@ -52,7 +55,11 @@ class Cloudflare:
             claims = jwt.decode(token, self._key(header.get("kid", "")), algorithms=["RS256"], audience=self.aud,
                                 issuer=self.team, leeway=30, options={"require": ["exp", "iss", "aud"]})
             email = users.normalize_email(claims.get("email", ""))
-        except (jwt.PyJWTError, httpx.HTTPError, users.UserError) as exc:
+        except httpx.HTTPError as exc:
+            # Zertifikate nicht abrufbar: niemand kommt mehr rein — ERROR (Sentry), nur Fehlertyp
+            log.error("auth cloudflare_certs_unavailable reason=%s", type(exc).__name__)
+            return None
+        except (jwt.PyJWTError, users.UserError) as exc:
             event("cloudflare_rejected", reason=type(exc).__name__)
             return None
         u = users.get_by_email(self.auth.store, email)
