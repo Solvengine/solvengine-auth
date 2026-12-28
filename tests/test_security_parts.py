@@ -107,3 +107,85 @@ def test_smtp_errors_become_mail_error(monkeypatch):
 def test_unsupported_smtp_scheme_is_rejected():
     with pytest.raises(ValueError, match="smtp"):
         mail.SmtpMailer("http://x", "n@example.org")
+
+
+# ── send_message: fertige Nachricht (Anhänge, Reply-To) über denselben Versandweg ──
+
+def _nachricht():
+    from email.message import EmailMessage
+
+    msg = EmailMessage()
+    msg["To"], msg["Subject"], msg["Reply-To"] = "praxis@example.org", "Neuer Fall", "anna@example.org"
+    msg.set_content("Vorbericht")
+    msg.add_attachment(b"\xff\xd8\xffbild", maintype="image", subtype="jpeg", filename="bild.jpg")
+    return msg
+
+
+class RecordingSMTP(FakeSMTP):
+    def send_message(self, msg):
+        self.calls.append(("msg", msg))
+
+
+def test_send_message_sends_the_given_message_with_attachments(monkeypatch):
+    FakeSMTP.instances.clear()
+    monkeypatch.setattr(smtplib, "SMTP", RecordingSMTP)
+    m = mail.SmtpMailer("smtp://u:p@mail.example.org:587", "App <noreply@mail.example.org>")
+    m.send_message(_nachricht())
+    gesendet = FakeSMTP.instances[0].calls[-1][1]
+    assert gesendet["To"] == "praxis@example.org" and gesendet["Reply-To"] == "anna@example.org"
+    (anhang,) = list(gesendet.iter_attachments())
+    assert anhang.get_filename() == "bild.jpg" and anhang.get_payload(decode=True) == b"\xff\xd8\xffbild"
+
+
+def test_send_message_always_uses_the_platform_sender(monkeypatch):
+    """Eine Versanddomain je Plattform: die App kann keinen anderen Absender setzen."""
+    FakeSMTP.instances.clear()
+    monkeypatch.setattr(smtplib, "SMTP", RecordingSMTP)
+    msg = _nachricht()
+    msg["From"] = "chef@kunde.example"
+    mail.SmtpMailer("smtp://u:p@mail.example.org:587", "App <noreply@mail.example.org>").send_message(msg)
+    gesendet = FakeSMTP.instances[0].calls[-1][1]
+    assert gesendet.get_all("From") == ["App <noreply@mail.example.org>"]
+
+
+def test_send_message_retries_once_on_connection_error_and_maps_errors(monkeypatch):
+    versuche = []
+
+    class Wackelig(RecordingSMTP):
+        def __init__(self, *a, **kw):
+            versuche.append(1)
+            if len(versuche) == 1:
+                raise OSError("timeout")
+            super().__init__(*a, **kw)
+
+    FakeSMTP.instances.clear()
+    monkeypatch.setattr(smtplib, "SMTP", Wackelig)
+    m = mail.SmtpMailer("smtp://u:p@mail.example.org:587", "n@mail.example.org", retry_pause=0)
+    m.send_message(_nachricht())
+    assert len(versuche) == 2 and FakeSMTP.instances[0].calls[-1][0] == "msg"
+
+    class Kaputt(FakeSMTP):
+        def send_message(self, msg):
+            raise smtplib.SMTPDataError(552, b"message too large for praxis@example.org")
+
+    monkeypatch.setattr(smtplib, "SMTP", Kaputt)
+    with pytest.raises(mail.MailError) as e:
+        m.send_message(_nachricht())
+    assert e.value.smtp_code == 552 and "example.org" not in str(e.value).replace("mail.example.org", "")
+
+
+def test_send_is_the_same_path_as_send_message(monkeypatch):
+    """Ein Versandweg: `send` baut nur die Nachricht."""
+    m = mail.SmtpMailer("smtp://u:p@mail.example.org:587", "n@mail.example.org")
+    gesehen = []
+    monkeypatch.setattr(m, "send_message", gesehen.append)
+    m.send("a@example.org", "Betreff", "Text")
+    (msg,) = gesehen
+    assert (msg["To"], msg["Subject"], msg.get_content().strip()) == ("a@example.org", "Betreff", "Text")
+
+
+def test_fake_mailer_records_full_messages_separately():
+    m = mail.FakeMailer()
+    msg = _nachricht()
+    m.send_message(msg)
+    assert m.messages == [msg] and m.sent == []
