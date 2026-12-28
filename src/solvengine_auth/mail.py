@@ -27,9 +27,13 @@ class FakeMailer:
 
     def __init__(self):
         self.sent: list[tuple[str, str, str]] = []
+        self.messages: list[EmailMessage] = []  # über send_message gesendet (Anhänge, Reply-To)
 
     def send(self, to: str, subject: str, body: str) -> None:
         self.sent.append((to, subject, body))
+
+    def send_message(self, msg: EmailMessage) -> None:
+        self.messages.append(msg)
 
 
 class SmtpMailer:
@@ -47,8 +51,16 @@ class SmtpMailer:
 
     def send(self, to: str, subject: str, body: str) -> None:
         msg = EmailMessage()
-        msg["From"], msg["To"], msg["Subject"] = self.sender, to, subject
+        msg["To"], msg["Subject"] = to, subject
         msg.set_content(body)
+        self.send_message(msg)
+
+    def send_message(self, msg: EmailMessage) -> None:
+        """Sendet eine fertige Nachricht (Anhänge, Reply-To, …) über denselben Weg wie `send`: gleiche
+        Wiederholung, gleiche Fehlerabbildung. Der Absender ist immer `MAIL_FROM` der Plattform (eine
+        Versanddomain); ein `From` der App wird ersetzt."""
+        del msg["From"]
+        msg["From"] = self.sender
         try:
             try:
                 self._deliver(msg)

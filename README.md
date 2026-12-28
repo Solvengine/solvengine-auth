@@ -79,6 +79,8 @@ Wechsel zwischen den Modi ist eine `.env`-Änderung, kein Code.
 | `AUTH_AUDIT_RETENTION_DAYS` | nein (365) | Aufbewahrung des Audit-Logs |
 | `AUTH_COOKIE_SECURE` | nur lokal `0` | ohne https (Entwicklung) |
 
+Eigene Benachrichtigungen der App (auch mit Anhang) gehen über denselben Dienst: `SmtpMailer(SMTP_URL, MAIL_FROM).send_message(msg)` mit einer fertigen `EmailMessage`; der Absender wird immer auf `MAIL_FROM` gesetzt. In Tests `FakeMailer` (`messages`).
+
 ## Abläufe
 
 **magic** — `GET /login` → Nutzer gibt E-Mail ein → `POST /login` (CSRF) → immer die Seite „Prüfe dein

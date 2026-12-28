@@ -1,5 +1,13 @@
 # Changelog — solvengine-auth
 
+## 0.2.7 (2026-12-28)
+
+- `SmtpMailer.send_message(msg)`: sendet eine fertige `EmailMessage` (Anhänge, `Reply-To`) über denselben Weg wie
+  `send` (eine Wiederholung bei Verbindungsfehlern, `MailError` ohne Adressen). Der Absender ist immer `MAIL_FROM`;
+  ein `From` der App wird ersetzt. `send` baut nur noch die Nachricht und ruft `send_message`. `FakeMailer` merkt
+  sich solche Nachrichten in `messages`. Anlass: Benachrichtigungen einer App mit Anhang (app-reprochat,
+  „Fall einreichen“), ohne dass die App einen eigenen SMTP-Weg baut. Das Protokoll `Mailer` bleibt unverändert.
+
 ## 0.2.6 (2026-12-23)
 
 - Fehlerregel: Ein abgefangener Fehler, bei dem der Nutzer nicht bekommt, was er wollte, steht auf Stufe ERROR im
