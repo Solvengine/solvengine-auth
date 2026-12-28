@@ -10,7 +10,9 @@ set-role <email> <user|admin> [--create]
     Setzt die Rolle eines bestehenden Kontos; --create legt das Konto mit dieser Rolle an, falls es
     fehlt (weiterer Admin). Der Weg für den Betreiber, wenn /admin nicht reicht (kein Admin erreichbar,
     Einrichtung vor der Übergabe). Regeln und Audit-Eintrag kommen aus users.create / users.set_role
-    (der letzte aktive Admin bleibt Admin); je Vorgang eine Zeile im Betriebslog, nur mit der Nutzer-ID.
+    (der letzte aktive Admin bleibt Admin); dazu je Vorgang der Audit-Eintrag role_set_cli und eine Zeile im
+    Betriebslog, nur mit der Nutzer-ID. Ein gesperrtes oder wartendes Konto bekommt die Rolle, bleibt aber
+    gesperrt (active=0, Hinweis auf stderr): Entsperren kann die Kommandozeile nicht.
 """
 
 import argparse
@@ -48,8 +50,9 @@ def _login_link(store: Store, settings: AuthSettings, email: str, create: bool, 
 
 
 def _set_role(store: Store, email: str, role: str, create: bool) -> int:
-    user = users.get_by_email(store, email)
     try:
+        users.normalize_email(email)
+        user = users.get_by_email(store, email)
         if user is None:
             if not create:
                 print("Nutzer unbekannt (mit --create anlegen)", file=sys.stderr)
@@ -63,8 +66,15 @@ def _set_role(store: Store, email: str, role: str, create: bool) -> int:
     except users.UserError as exc:
         print(f"Nicht geändert: {exc}", file=sys.stderr)
         return 1
-    event("cli_role_set", user_id=user.id, role=role, result=result)
-    print(f"user_id={user.id} role={role} result={result}")
+    # Die Rolle wird auch bei einem nicht aktiven Konto gesetzt; Entsperren bleibt Sache von /admin.
+    active = 1 if user.active else 0
+    users.audit(store, "role_set_cli", None, user.id, f"{role} {result}")
+    event("cli_role_set", user_id=user.id, role=role, result=result, active=active)
+    print(f"user_id={user.id} role={role} result={result} active={active}")
+    if not active:
+        state = "wartet auf Freischaltung" if user.pending else "ist gesperrt"
+        print(f"Hinweis: Das Konto {state} und kann sich so nicht anmelden (freischalten unter /admin).",
+              file=sys.stderr)
     return 0
 
 

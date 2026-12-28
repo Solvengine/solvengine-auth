@@ -5,8 +5,9 @@
 - Kommandozeile `set-role <adresse> <user|admin> [--create]`: unterstützter Weg, einen weiteren Admin anzulegen
   oder die Rolle eines bestehenden Kontos zu ändern (bisher nur von Hand über `users.create(role="admin")` im
   Container). Nutzt `users.create` und `users.set_role` samt deren Regeln (letzter aktiver Admin bleibt Admin) und
-  Audit-Einträgen; je Vorgang eine Zeile `auth cli_role_set user_id=… role=… result=…` im Betriebslog (stderr),
-  ohne Adresse. `python -m solvengine_auth` schreibt das Betriebslog des Moduls dafür ab INFO nach stderr.
+  Audit-Einträgen; je Vorgang zusätzlich der Audit-Eintrag `role_set_cli` (kennzeichnet den Weg) und eine Zeile
+  `auth cli_role_set user_id=… role=… result=… active=0|1` im Betriebslog (stderr), ohne Adresse. Bei einem
+  gesperrten oder wartenden Konto wird die Rolle gesetzt und ein Hinweis ausgegeben; entsperren kann der Befehl nicht. `python -m solvengine_auth` schreibt das Betriebslog des Moduls dafür ab INFO nach stderr.
 
 ## 0.2.7 (2026-12-28)
 

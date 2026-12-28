@@ -56,11 +56,16 @@ im Alltag setzt der Kunde Rollen selbst unter `/admin`. Läuft wie `login-link` 
 (`users.create`, `users.set_role`): der letzte aktive Admin lässt sich nicht herabstufen. Ein Rollenwechsel wirkt
 sofort, auch in laufenden Sitzungen; eine Benachrichtigungsmail gibt es nicht.
 
-Nachweis je Vorgang: Audit-Eintrag in der Kunden-DB (`user_created` bzw. `role_changed`, ohne Akteur) und eine
-Zeile im Betriebslog auf stderr, nur mit der Nutzer-ID, nie mit der Adresse:
-`auth cli_role_set user_id=7 role=admin result=created` (`created`, `changed` oder `unchanged`). Dieselben Angaben
-stehen als Ergebnis auf stdout. Ein Aufruf per `docker exec` landet nicht im Container-Log; wer die Zeile
-aufbewahren will, fängt stderr beim Aufrufer ab.
+Nachweis je Vorgang: eine Zeile im Betriebslog auf stderr, nur mit der Nutzer-ID, nie mit der Adresse:
+`auth cli_role_set user_id=7 role=admin result=created active=1` (`created`, `changed` oder `unchanged`); dieselben
+Angaben stehen als Ergebnis auf stdout. Ein Aufruf per `docker exec` landet nicht im Container-Log. Der dauerhafte
+Nachweis ist deshalb der Audit-Eintrag `role_set_cli` in der Kunden-DB (ohne Akteur, Detail `<rolle> <ergebnis>`),
+zusätzlich zu `user_created` bzw. `role_changed`: an ihm ist ein per Kommandozeile angelegter Admin vom
+Bootstrap-Admin zu unterscheiden.
+
+Gesperrte und wartende Konten: Die Rolle wird gesetzt, das Konto bleibt aber gesperrt bzw. wartend. Ausgabe und
+Log-Zeile zeigen dann `active=0`, und auf stderr steht der Hinweis, dass sich das Konto so nicht anmelden kann
+(Exit 0). Offen: Die Kommandozeile kann nicht entsperren oder freischalten; das geht nur unter `/admin`.
 
 ## Modi (`AUTH_MODE`)
 
