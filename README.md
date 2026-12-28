@@ -42,6 +42,26 @@ jedem Gerät, Audit-Eintrag `login_link_cli`. Läuft nur mit Zugriff auf die Kun
 App-Container); die Plattform holt ihn nach dem Staging-Deploy per `deploy-wrapper.sh e2e-login`.
 Kein HTTP-Weg, keine Hintertür in der App.
 
+## Kommandozeile: weiterer Admin, Rolle ändern
+
+```bash
+python -m solvengine_auth set-role <adresse> admin --create   # weiteren Admin anlegen (oder vorhandenes Konto hochstufen)
+python -m solvengine_auth set-role <adresse> user             # Rolle eines bestehenden Kontos ändern
+```
+
+Der Weg für den Betreiber, wenn `/admin` nicht reicht (kein Admin erreichbar, Einrichtung vor der Übergabe);
+im Alltag setzt der Kunde Rollen selbst unter `/admin`. Läuft wie `login-link` nur mit Zugriff auf die Kunden-DB
+(im App-Container), kein HTTP-Weg. Ohne `--create` scheitert der Aufruf bei unbekannter Adresse (Exit 1), mit
+`--create` entsteht das Konto gleich mit der genannten Rolle. Es gelten dieselben Regeln wie unter `/admin`
+(`users.create`, `users.set_role`): der letzte aktive Admin lässt sich nicht herabstufen. Ein Rollenwechsel wirkt
+sofort, auch in laufenden Sitzungen; eine Benachrichtigungsmail gibt es nicht.
+
+Nachweis je Vorgang: Audit-Eintrag in der Kunden-DB (`user_created` bzw. `role_changed`, ohne Akteur) und eine
+Zeile im Betriebslog auf stderr, nur mit der Nutzer-ID, nie mit der Adresse:
+`auth cli_role_set user_id=7 role=admin result=created` (`created`, `changed` oder `unchanged`). Dieselben Angaben
+stehen als Ergebnis auf stdout. Ein Aufruf per `docker exec` landet nicht im Container-Log; wer die Zeile
+aufbewahren will, fängt stderr beim Aufrufer ab.
+
 ## Modi (`AUTH_MODE`)
 
 | Modus | Anmeldung | Wer darf hinein |

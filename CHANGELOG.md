@@ -1,5 +1,13 @@
 # Changelog — solvengine-auth
 
+## Unveröffentlicht
+
+- Kommandozeile `set-role <adresse> <user|admin> [--create]`: unterstützter Weg, einen weiteren Admin anzulegen
+  oder die Rolle eines bestehenden Kontos zu ändern (bisher nur von Hand über `users.create(role="admin")` im
+  Container). Nutzt `users.create` und `users.set_role` samt deren Regeln (letzter aktiver Admin bleibt Admin) und
+  Audit-Einträgen; je Vorgang eine Zeile `auth cli_role_set user_id=… role=… result=…` im Betriebslog (stderr),
+  ohne Adresse. `python -m solvengine_auth` schreibt das Betriebslog des Moduls dafür ab INFO nach stderr.
+
 ## 0.2.7 (2026-12-28)
 
 - `SmtpMailer.send_message(msg)`: sendet eine fertige `EmailMessage` (Anhänge, `Reply-To`) über denselben Weg wie
