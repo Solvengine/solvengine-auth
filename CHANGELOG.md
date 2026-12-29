@@ -1,6 +1,6 @@
 # Changelog — solvengine-auth
 
-## Unveröffentlicht
+## 0.2.8 (2026-12-29)
 
 - Kommandozeile `set-role <adresse> <user|admin> [--create]`: unterstützter Weg, einen weiteren Admin anzulegen
   oder die Rolle eines bestehenden Kontos zu ändern (bisher nur von Hand über `users.create(role="admin")` im
