@@ -189,7 +189,10 @@ def kontingent(user: User = Depends(current_user())):
 | `Kontingent.limit(user) -> int \| None` | Geltendes Limit, `None` = unbegrenzt. |
 | `Kontingent.setze_standard(grenze)`, `Kontingent.setze_ausnahme(user, grenze)` | Dasselbe wie die Formulare in `/admin`, ohne Audit-Eintrag. `None` entfernt den Wert, `0` = unbegrenzt. |
 
-`user` ist überall ein `User` oder dessen `id`.
+| `Kontingent.uebersicht()` | Verbrauch, Ausnahme und Limit aller Nutzer für den laufenden Monat mit einer festen Zahl von Abfragen (`.verbraucht(user)`, `.ausnahme(user)`, `.limit(user)`); für Listen wie `/admin`. |
+
+`user` ist überall ein `User` oder dessen ganzzahlige `id`; alles andere (`None` für anonym, Text) löst
+`ValueError` aus.
 
 Regeln:
 
@@ -197,7 +200,8 @@ Regeln:
 - **Unbegrenzt:** `None` oder `0`. Gezählt wird trotzdem.
 - **Monat:** Kalendermonat nach UTC. Alte Monate bleiben stehen (Auswertung), es gibt keinen Reset-Job.
 - **Senken unter den Verbrauch:** sperrt sofort, der Zähler bleibt.
-- **Löschen eines Nutzers:** entfernt dessen Verbrauch und Ausnahme.
+- **Löschen eines Nutzers:** entfernt dessen Verbrauch und Ausnahme; auch ein verfallenes, nie freigeschaltetes
+  Konto hinterlässt keine Zeilen.
 - **Log:** `auth kontingent_erreicht name=… user_id=… limit=…` auf INFO, ohne Adresse. Ein erreichtes Limit ist
   kein Fehler.
 

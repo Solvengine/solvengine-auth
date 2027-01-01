@@ -236,4 +236,8 @@ def follow_email(store: Store, user: User, verified_email: str | None, claim_ema
 
 def purge_pending(store: Store, days: int = PENDING_DAYS) -> int:
     """Nie freigeschaltete JIT-Konten verfallen (Datensparsamkeit)."""
-    return store.run("DELETE FROM auth_users WHERE pending = 1 AND active = 0 AND created_at < ?", (ts(days=-days),))
+    n = store.run("DELETE FROM auth_users WHERE pending = 1 AND active = 0 AND created_at < ?", (ts(days=-days),))
+    from .kontingent import loesche_verwaiste
+
+    loesche_verwaiste(store)
+    return n

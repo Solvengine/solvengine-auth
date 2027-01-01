@@ -26,15 +26,16 @@ def register(router: APIRouter, auth) -> None:
             return (f'<form method="post" action="/admin/users/{uid}/{action}" class="inline">{hidden("csrf", csrf)}'
                     f'{extra}<button class="small" type="submit">{esc(label)}</button></form>')
 
-        kontingente = list(auth.kontingente.values())
+        # je Kontingent eine Übersicht (feste Zahl von Abfragen), nicht je Nutzer fragen
+        kontingente = [(k, k.uebersicht()) for k in auth.kontingente.values()]
 
         def zahl(wert) -> str:
             return "unbegrenzt" if not wert else str(wert)
 
-        def kontingent_zelle(k, u) -> str:
+        def kontingent_zelle(k, stand, u) -> str:
             """Verbrauch des laufenden Monats und geltendes Limit; darunter das Formular für die Ausnahme."""
-            ausnahme = k.ausnahme(u)
-            return (f"<td>{k.verbraucht(u)} / {zahl(k.limit(u))}"
+            ausnahme = stand.ausnahme(u)
+            return (f"<td>{stand.verbraucht(u)} / {zahl(stand.limit(u))}"
                     f'<form method="post" action="/admin/users/{u.id}/kontingent/{esc(k.name)}" class="inline">'
                     f'{hidden("csrf", csrf)}<input name="limit" type="number" min="0" step="1" size="5" '
                     f'value="{"" if ausnahme is None else ausnahme}" aria-label="Limit für {esc(k.label)}" '
@@ -62,7 +63,7 @@ def register(router: APIRouter, auth) -> None:
             rows.append(f"<tr><td>{ident}</td><td>{esc(u.role)}</td>"
                         f"<td>{esc(status_of(u))}</td><td>{esc(login)}</td>"
                         f"<td>{esc((u.last_login_at or '')[:16].replace('T', ' '))}</td>"
-                        f"{''.join(kontingent_zelle(k, u) for k in kontingente)}<td>{''.join(actions)}</td></tr>")
+                        f"{''.join(kontingent_zelle(k, st, u) for k, st in kontingente)}<td>{''.join(actions)}</td></tr>")
         body = (nav(csrf, "admin") + f"<h1>Nutzerverwaltung</h1>{message(msg, kind)}"
                 f'<p class="muted">Angemeldet als {esc(me.email)}</p>'
                 "<h2>Nutzer anlegen</h2>"
@@ -74,10 +75,10 @@ def register(router: APIRouter, auth) -> None:
                 f'<form method="post" action="/admin/users/bulk">{hidden("csrf", csrf)}'
                 '<label for="text">Eine Adresse je Zeile (optional „, admin“)</label>'
                 '<textarea id="text" name="text" rows="5"></textarea><button type="submit">Alle anlegen</button></form>'
-                + kontingent_block(kontingente, csrf) +
+                + kontingent_block([k for k, _ in kontingente], csrf) +
                 f"<h2>Nutzer ({len(rows)})</h2><table><tr><th>E-Mail</th><th>Rolle</th><th>Status</th>"
                 f"<th>Anmeldung</th><th>Letzter Login</th>"
-                + "".join(f"<th>{esc(k.label)} (verbraucht / Limit)</th>" for k in kontingente)
+                + "".join(f"<th>{esc(k.label)} (verbraucht / Limit)</th>" for k, _ in kontingente)
                 + f"<th></th></tr>{''.join(rows)}</table>")
         return auth.html("Nutzerverwaltung", body, status, wide=True)
 
