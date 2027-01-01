@@ -1,5 +1,21 @@
 # Changelog — solvengine-auth
 
+## 0.3.0 (2027-01-01)
+
+- **Nutzerkontingent:** zählbare Einheiten je Nutzer und Kalendermonat (UTC) begrenzen, für jede App mit Login und
+  beliebige Einheiten (Fragen, Uploads, Exporte). `auth.kontingent(name, standard=None, label="")` meldet ein
+  Kontingent an; `Kontingent.verbrauche(user) -> bool` bucht atomar eine Einheit ab (ein UPSERT mit Bedingung,
+  auch bei gleichzeitigen Anfragen über mehrere Verbindungen), `Kontingent.stand(user)` liefert
+  `limit`, `verbraucht`, `frei`, `monat`. Geltung: Ausnahme je Nutzer, sonst Standardlimit aus `/admin`, sonst
+  Startwert der App; `None` oder `0` = unbegrenzt. Alte Monate bleiben stehen, kein Reset-Job.
+- `/admin`: je angemeldetem Kontingent eine Spalte „verbraucht / Limit“, Feld für die Ausnahme je Nutzer und
+  Formular für das Standardlimit; CSRF wie bisher, Audit-Einträge `kontingent_standard` und `kontingent_ausnahme`.
+  Ohne angemeldetes Kontingent bleibt die Seite unverändert.
+- Neue Tabellen `auth_kontingent_verbrauch`, `auth_kontingent_standard`, `auth_kontingent_ausnahme` (idempotent
+  beim Start, Postgres und SQLite). Das Löschen eines Nutzers entfernt dessen Zeilen.
+- Das Modul kennt keine Texte für Endnutzer und keine Kosten: Meldung, Balken und die Entscheidung, was zählt,
+  bleiben in der App. Anlass: app-reprochat, 50 Chatfragen je Nutzerin und Monat.
+
 ## 0.2.8 (2026-12-29)
 
 - Kommandozeile `set-role <adresse> <user|admin> [--create]`: unterstützter Weg, einen weiteren Admin anzulegen

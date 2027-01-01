@@ -58,6 +58,23 @@ CREATE TABLE IF NOT EXISTS auth_attempts (
     at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS auth_attempts_key ON auth_attempts (key, at);
+CREATE TABLE IF NOT EXISTS auth_kontingent_verbrauch (
+    name TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    monat TEXT NOT NULL,
+    verbraucht INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (name, user_id, monat)
+);
+CREATE TABLE IF NOT EXISTS auth_kontingent_standard (
+    name TEXT PRIMARY KEY,
+    grenze INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_kontingent_ausnahme (
+    name TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    grenze INTEGER NOT NULL,
+    PRIMARY KEY (name, user_id)
+);
 """
 
 _FMT = "%Y-%m-%dT%H:%M:%S.%fZ"

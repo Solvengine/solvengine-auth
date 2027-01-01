@@ -177,6 +177,9 @@ def delete(store: Store, user_id: int, actor_id: int | None = None) -> None:
         raise UserError("der letzte aktive Admin kann nicht gelöscht werden")
     store.run("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,))
     store.run("DELETE FROM auth_login_tokens WHERE user_id = ?", (user_id,))
+    from .kontingent import loesche_nutzer
+
+    loesche_nutzer(store, user_id)
     store.run("DELETE FROM auth_users WHERE id = ?", (user_id,))
     audit(store, "user_deleted", actor_id, user_id)
 
@@ -233,4 +236,8 @@ def follow_email(store: Store, user: User, verified_email: str | None, claim_ema
 
 def purge_pending(store: Store, days: int = PENDING_DAYS) -> int:
     """Nie freigeschaltete JIT-Konten verfallen (Datensparsamkeit)."""
-    return store.run("DELETE FROM auth_users WHERE pending = 1 AND active = 0 AND created_at < ?", (ts(days=-days),))
+    n = store.run("DELETE FROM auth_users WHERE pending = 1 AND active = 0 AND created_at < ?", (ts(days=-days),))
+    from .kontingent import loesche_verwaiste
+
+    loesche_verwaiste(store)
+    return n

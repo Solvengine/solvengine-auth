@@ -8,6 +8,7 @@
 
 from .config import AuthSettings, ConfigError
 from .core import Auth, csrf_token, current_user, setup_auth
+from .kontingent import Kontingent
 from .users import User
 
-__all__ = ["Auth", "AuthSettings", "ConfigError", "User", "csrf_token", "current_user", "setup_auth"]
+__all__ = ["Auth", "AuthSettings", "ConfigError", "Kontingent", "User", "csrf_token", "current_user", "setup_auth"]

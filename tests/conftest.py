@@ -14,7 +14,8 @@ def store(request, tmp_path) -> Store:
         s = connect(sqlite_path=str(tmp_path / "auth.sqlite"))
     else:
         s = connect(database_url=os.environ["TEST_DATABASE_URL"])
-        for t in ("auth_attempts", "auth_audit_log", "auth_login_tokens", "auth_sessions", "auth_users"):
+        for t in ("auth_attempts", "auth_audit_log", "auth_login_tokens", "auth_sessions", "auth_users",
+                  "auth_kontingent_verbrauch", "auth_kontingent_standard", "auth_kontingent_ausnahme"):
             s.run(f"DROP TABLE IF EXISTS {t}")
         s.migrate()
     yield s
