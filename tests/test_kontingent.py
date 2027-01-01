@@ -238,3 +238,101 @@ def test_admin_ungueltige_eingabe_und_unbekanntes_kontingent(store):
     assert r.status_code == 404
     r = client.post("/admin/users/999999/kontingent/fragen", data={"limit": "1", "csrf": csrf(client, "/admin")})
     assert r.status_code == 404
+
+
+# --- Review 2027-01-01 --------------------------------------------------------------------------------
+
+def test_abgelaufenes_wartendes_konto_hinterlaesst_keine_kontingent_zeilen(store):
+    """purge_pending löscht Konten ohne users.delete; SQLite vergäbe die id sonst samt Ausnahme neu."""
+    auth, _, _ = make(store)
+    k = auth.kontingent("fragen", 50)
+    u = nutzer(store, "wartet@example.org")
+    k.setze_ausnahme(u, 3)
+    k.verbrauche(u)
+    store.run("UPDATE auth_users SET active = 0, pending = 1, created_at = ? WHERE id = ?",
+              ("2020-01-01T00:00:00.000000Z", u.id))
+    users.purge_pending(store)
+    assert users.get(store, u.id) is None
+    for tabelle in ("auth_kontingent_verbrauch", "auth_kontingent_ausnahme"):
+        assert store.query(f"SELECT 1 AS x FROM {tabelle} WHERE user_id = ?", (u.id,)) == []
+
+
+def test_uebersicht_liefert_verbrauch_und_limit_aller_nutzer_in_festen_abfragen(store):
+    auth, _, _ = make(store)
+    k = auth.kontingent("fragen", 50)
+    alle = [nutzer(store, f"n{i}@example.org") for i in range(12)]
+    k.verbrauche(alle[0])
+    k.setze_ausnahme(alle[1], 0)
+    k.setze_ausnahme(alle[2], 7)
+    gezaehlt = []
+    echt = store.query
+    store.query = lambda sql, params=(): (gezaehlt.append(sql), echt(sql, params))[1]
+    try:
+        u = k.uebersicht()
+    finally:
+        store.query = echt
+    assert len(gezaehlt) <= 3, gezaehlt                       # unabhängig von der Zahl der Nutzer
+    assert u.verbraucht(alle[0]) == 1 and u.verbraucht(alle[5]) == 0
+    assert u.limit(alle[0]) == 50 and u.limit(alle[1]) is None and u.limit(alle[2]) == 7
+    assert u.ausnahme(alle[1]) == 0 and u.ausnahme(alle[2]) == 7 and u.ausnahme(alle[0]) is None
+    k.setze_standard(20)
+    assert k.uebersicht().limit(alle[0]) == 20 and k.uebersicht().limit(alle[2]) == 7
+
+
+def test_admin_seite_fragt_je_kontingent_fest_viele_zeilen_ab_nicht_je_nutzer(store):
+    auth, client, _ = admin_client(store)
+    auth.kontingent("fragen", 50)
+    for i in range(3):
+        nutzer(store, f"a{i}@example.org")
+
+    def abfragen() -> int:
+        n, echt = [], store.query
+        store.query = lambda sql, params=(): (n.append(sql), echt(sql, params))[1]
+        try:
+            assert client.get("/admin").status_code == 200
+        finally:
+            store.query = echt
+        return sum("auth_kontingent" in s for s in n)
+
+    vorher = abfragen()
+    for i in range(20):
+        nutzer(store, f"b{i}@example.org")
+    assert abfragen() == vorher
+
+
+@pytest.mark.parametrize("wert", ["٣", "²", "1234567890", "1 0", "+5", "0x10"])
+def test_admin_lehnt_unicode_ziffern_zu_lange_und_verzierte_zahlen_ab_ohne_audit(store, wert):
+    auth, client, _ = admin_client(store)
+    k = auth.kontingent("fragen", 50)
+    u = nutzer(store)
+    vorher = store.one("SELECT COUNT(*) AS n FROM auth_audit_log")["n"]
+    r = client.post("/admin/kontingent/fragen/standard", data={"limit": wert, "csrf": csrf(client, "/admin")})
+    assert r.status_code == 400
+    r = client.post(f"/admin/users/{u.id}/kontingent/fragen", data={"limit": wert, "csrf": csrf(client, "/admin")})
+    assert r.status_code == 400
+    assert k.limit(u) == 50 and k.ausnahme(u) is None
+    assert store.one("SELECT COUNT(*) AS n FROM auth_audit_log")["n"] == vorher
+
+
+def test_admin_leerzeichen_um_die_zahl_sind_erlaubt(store):
+    auth, client, _ = admin_client(store)
+    k = auth.kontingent("fragen", 50)
+    r = client.post("/admin/kontingent/fragen/standard", data={"limit": " 12 ", "csrf": csrf(client, "/admin")})
+    assert r.status_code == 200 and k.standard_admin() == 12
+
+
+@pytest.mark.parametrize("schlecht", [None, True, "5", 1.0])
+def test_nutzer_muss_user_oder_ganzzahlige_id_sein(store, schlecht):
+    auth, _, _ = make(store)
+    k = auth.kontingent("fragen", 1)
+    with pytest.raises(ValueError):
+        k.verbrauche(schlecht)
+    with pytest.raises(ValueError):
+        k.stand(schlecht)
+
+
+def test_kontingent_im_modus_cloudflare_zaehlt_je_angelegtem_nutzer(store):
+    auth, _, _ = make(store, "cloudflare", CF_ACCESS_TEAM_DOMAIN="team.cloudflareaccess.com", CF_ACCESS_AUD="aud")
+    k = auth.kontingent("fragen", 1)
+    u = nutzer(store)
+    assert k.verbrauche(u) is True and k.verbrauche(u) is False
