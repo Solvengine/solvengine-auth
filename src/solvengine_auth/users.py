@@ -177,6 +177,9 @@ def delete(store: Store, user_id: int, actor_id: int | None = None) -> None:
         raise UserError("der letzte aktive Admin kann nicht gelöscht werden")
     store.run("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,))
     store.run("DELETE FROM auth_login_tokens WHERE user_id = ?", (user_id,))
+    from .kontingent import loesche_nutzer
+
+    loesche_nutzer(store, user_id)
     store.run("DELETE FROM auth_users WHERE id = ?", (user_id,))
     audit(store, "user_deleted", actor_id, user_id)
 

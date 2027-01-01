@@ -160,6 +160,64 @@ Rolle setzen, löschen, Login-Link (magic, 24 h, auf jedem Gerät einlösbar) bz
 senden, offene Links widerrufen, Audit-Log einsehen. Der letzte aktive Admin kann sich nicht
 selbst aussperren.
 
+## Nutzerkontingent (zählbare Einheiten je Nutzer und Monat)
+
+Für Apps, die je Nutzer begrenzen wollen: Fragen, Uploads, Exporte. Das Modul zählt, begrenzt und verwaltet.
+Die App entscheidet, was eine Einheit ist, wann sie abbucht und wie sie Stand und Meldung zeigt; das Modul
+kennt keine Kosten und keine Texte für Endnutzer.
+
+```python
+auth = setup_auth(app)
+fragen = auth.kontingent("fragen", int(os.environ.get("FRAGEN_JE_MONAT", "50")), label="Fragen")
+
+@app.post("/api/chat")
+def chat(user: User = Depends(current_user())):
+    if not fragen.verbrauche(user):          # bucht genau eine Einheit ab, False = Limit erreicht
+        raise HTTPException(429, "Kontingent für diesen Monat aufgebraucht")
+    ...
+
+@app.get("/api/kontingent")
+def kontingent(user: User = Depends(current_user())):
+    return fragen.stand(user)                # {"limit": 50, "verbraucht": 3, "frei": 47, "monat": "2027-01"}
+```
+
+| Aufruf | Ergebnis |
+|---|---|
+| `auth.kontingent(name: str, standard: int \| None = None, label: str = "") -> Kontingent` | Meldet das Kontingent an (einmal beim Start). `name`: Kleinbuchstaben, Ziffern, `_`, `-`, höchstens 40 Zeichen. `standard`: Startwert der App. `label`: Beschriftung in `/admin`. Ein zweiter Aufruf mit demselben Namen liefert dasselbe Objekt. Alle Kontingente: `auth.kontingente` (dict). |
+| `Kontingent.verbrauche(user) -> bool` | Bucht eine Einheit im laufenden Monat ab. `False`, wenn das Limit erreicht ist; dann wird nichts gezählt. Atomar, auch bei gleichzeitigen Anfragen und mehreren Prozessen (ein UPSERT mit Bedingung). |
+| `Kontingent.stand(user) -> dict` | `{"limit": int \| None, "verbraucht": int, "frei": int \| None, "monat": "JJJJ-MM"}`; `limit` und `frei` sind `None` bei unbegrenzt, `frei` ist nie negativ. |
+| `Kontingent.limit(user) -> int \| None` | Geltendes Limit, `None` = unbegrenzt. |
+| `Kontingent.setze_standard(grenze)`, `Kontingent.setze_ausnahme(user, grenze)` | Dasselbe wie die Formulare in `/admin`, ohne Audit-Eintrag. `None` entfernt den Wert, `0` = unbegrenzt. |
+
+`user` ist überall ein `User` oder dessen `id`.
+
+Regeln:
+
+- **Geltung:** Ausnahme je Nutzer, sonst Standardlimit aus `/admin`, sonst Startwert der App.
+- **Unbegrenzt:** `None` oder `0`. Gezählt wird trotzdem.
+- **Monat:** Kalendermonat nach UTC. Alte Monate bleiben stehen (Auswertung), es gibt keinen Reset-Job.
+- **Senken unter den Verbrauch:** sperrt sofort, der Zähler bleibt.
+- **Löschen eines Nutzers:** entfernt dessen Verbrauch und Ausnahme.
+- **Log:** `auth kontingent_erreicht name=… user_id=… limit=…` auf INFO, ohne Adresse. Ein erreichtes Limit ist
+  kein Fehler.
+
+`/admin` zeigt je angemeldetem Kontingent eine Spalte „verbraucht / Limit“ für den laufenden Monat, ein Feld für
+die Ausnahme je Nutzer (leer = Standard, 0 = unbegrenzt) und ein Formular für das Standardlimit (leer = Vorgabe
+der App). Jede Änderung braucht das CSRF-Token und schreibt einen Audit-Eintrag (`kontingent_standard`,
+`kontingent_ausnahme`). Ohne angemeldetes Kontingent sieht die Seite aus wie bisher.
+
+Tabellen (idempotent beim Start angelegt, Postgres und SQLite):
+
+| Tabelle | Inhalt | Schlüssel |
+|---|---|---|
+| `auth_kontingent_verbrauch` | `name`, `user_id`, `monat` (`JJJJ-MM`), `verbraucht` | `(name, user_id, monat)` |
+| `auth_kontingent_standard` | `name`, `grenze` (0 = unbegrenzt) | `name` |
+| `auth_kontingent_ausnahme` | `name`, `user_id`, `grenze` (0 = unbegrenzt) | `(name, user_id)` |
+
+Nicht im Modul: Meldungstexte, Balken, die Entscheidung, was zählt, Ausnahmen wie E2E-Testnutzer oder
+fehlgeschlagene Antworten. Eine Rückbuchung gibt es nicht; wer nur gelungene Vorgänge zählen will, bucht nach
+dem Erfolg ab und prüft vorher mit `stand()`.
+
 ## Entwicklung
 
 ```bash

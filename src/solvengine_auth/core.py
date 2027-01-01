@@ -67,11 +67,26 @@ class Auth:
         self.pre_cookie = "__Host-auth_pre" if secure else "auth_pre"
         self.oidc = None
         self.cloudflare = None
+        self.kontingente: dict = {}
         users.ensure_bootstrap_admin(self.store, settings.bootstrap_admin)
         users.purge_audit(self.store, settings.audit_retention_days)
         users.purge_pending(self.store)
         sessions.purge(self.store)
         self.router = self._build_router()
+
+    # --- Nutzerkontingente ---------------------------------------------------------
+    def kontingent(self, name: str, standard: int | None = None, label: str = ""):
+        """Meldet ein Kontingent an (einmal beim Start der App) und liefert es; /admin zeigt es danach.
+
+        name = Einheit (z. B. "fragen"), standard = Startwert der App (None/0 = unbegrenzt),
+        label = Beschriftung in /admin (z. B. "Fragen"). Wiederholter Aufruf liefert dasselbe Objekt."""
+        from .kontingent import Kontingent
+
+        if name in self.kontingente:
+            return self.kontingente[name]
+        k = Kontingent(self.store, name, standard, label)
+        self.kontingente[name] = k
+        return k
 
     # --- Anfrage-Kontext -----------------------------------------------------------
     def user_and_csrf(self, request: Request) -> tuple[users.User | None, str]:
